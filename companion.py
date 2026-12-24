@@ -33,6 +33,27 @@ DEFAULTS = {"context": True, "particles": 80, "trail": True, "affection": True, 
             "economy": False, "show_clock": True, "sleep_from": 23, "sleep_to": 5,
             "weights": "{}", "favorites": "", "hotkey": "", "quick": False,
             "ring": "pet feed palm meteor settings gallery sleep swing"}
+# Legacy preferences can retain these IDs after the corresponding clips are gone.
+RETIRED_ACTIONS = frozenset("comb watch heart cheer read write music fireworks wipe double_wave hide_face".split())
+
+
+def active_weights(raw):
+    rates = json.loads(raw)
+    if not isinstance(rates,dict):
+        raise ValueError("动作频率格式错误")
+    return {key:value for key,value in rates.items() if key not in RETIRED_ACTIONS}
+
+
+def migrate_actions(options, settings):
+    favorites = " ".join(k for k in options["favorites"].split() if k in NAMES)
+    weights = active_weights(options["weights"])
+    for key,value in (("favorites",favorites),("weights",json.dumps(weights))):
+        if options[key] != value:
+            options[key] = value
+            settings.setValue(key,value)
+    return weights
+
+
 REMINDERS = {"water": "喝口水吧。", "break": "起来走走，放松一下吧。", "focus": "专注结束，休息一下吧！"}
 
 
@@ -413,7 +434,7 @@ def preferences(pet, show_gallery=False):
     heading(form,"互动特效")
     slider_row(form,"particles","特效强度",0,100,pet.options["particles"],"%")
     for key,label in [("trail","拖动星光尾迹"),("affection","摸头爱心"),("sleep_fx","睡眠符号"),
-                      ("burst","星光粒子与烟花"),("night","夜间减弱环境光")]:
+                      ("burst","星光粒子"),("night","夜间减弱环境光")]:
         switch(form,key,label)
     form = section("陪伴档案")
     b = pet.bond
@@ -426,7 +447,7 @@ def preferences(pet, show_gallery=False):
     note_row(form,"每次互动或累计陪伴 10 分钟增加 1 点，20 点熟悉，80 点成为知己。")
     form.addRow("互动记录",QLabel(f"{b.interactions} 次   ·   摸头 {pet.settings.value('count/pet',0)} 次   ·   投喂 {pet.settings.value('count/feed',0)} 次"))
     recent = pet.settings.value("recent","")
-    form.addRow("最近一次",QLabel("完成专注" if recent=="focus" else NAMES.get(recent,"尚无记录")))
+    form.addRow("最近一次",QLabel("完成专注" if recent=="focus" else NAMES.get(recent,"历史互动" if recent else "尚无记录")))
     heading(form,"今日专注")
     stats = QLabel()
     form.addRow(stats)
@@ -483,7 +504,7 @@ def preferences(pet, show_gallery=False):
     def day_summary():
         day = calendar.selectedDate().toPython()
         entry = b.log if day == b.day else b.history(day)
-        names = "、".join(f"{NAMES.get(k,k)} × {v}" for k,v in entry["actions"].items())
+        names = "、".join(f"{NAMES.get(k,"历史互动")} × {v}" for k,v in entry["actions"].items())
         summary.setText(f"{day}   ·   陪伴 {int(entry['seconds']//60)} 分钟   ·   专注 {entry['minutes']} 分钟"
                         + ("\n"+names if names else "   ·   暂无互动"))
     calendar.selectionChanged.connect(day_summary)
@@ -627,9 +648,9 @@ def preferences(pet, show_gallery=False):
             if any(type(values[k]) is not type(v) for k,v in initial.items()):
                 raise ValueError
             choices = values["ring"].split()
-            rates = json.loads(values["weights"])
+            rates = active_weights(values["weights"])
             if (len(choices)!=8 or any(key not in ring_keys for key in choices)
-                    or not isinstance(rates,dict) or any(k not in weights or type(v)!=int or v not in range(4) for k,v in rates.items())
+                    or any(k not in weights or type(v)!=int or v not in range(4) for k,v in rates.items())
                     or values["hotkey"] not in [""]+[chr(i) for i in range(65,91)]
                     or values["size"] not in (200,260,330) or len(values["nickname"])>12):
                 raise ValueError

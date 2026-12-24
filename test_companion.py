@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QSlider, QListWidget, QLi
 from PySide6.QtTest import QTest
 import desktop
 from firefly_pet import FireflyPet
-from motion import Motion, SEQUENCES
+from motion import Motion, SEQUENCES, faces_right
 from panel import NAMES
 
 
@@ -182,6 +182,10 @@ class CompanionTests(unittest.TestCase):
                 name.setText("星光")
                 with patch.object(QFileDialog,"getSaveFileName",return_value=(str(file),"")):
                     buttons["导出设置"].click()
+                import json
+                legacy=json.loads(file.read_text())
+                legacy["options"]["weights"]=json.dumps({"write":3,"hair":2})
+                file.write_text(json.dumps(legacy))
                 name.clear()
                 with patch.object(QFileDialog,"getOpenFileName",return_value=(str(file),"")), patch.object(
                         QMessageBox,"information"),patch.object(QMessageBox,"warning") as warning:
@@ -197,6 +201,88 @@ class CompanionTests(unittest.TestCase):
         p.open_panel()
         self.assertEqual(results,["星光",True,"星光"])
         self.assertEqual(p.options["nickname"],"")
+
+    def test_retired_actions(self):
+        from companion import RETIRED_ACTIONS, migrate_actions
+        from dialogue import LINES
+        from panel import CATEGORIES
+        self.assertTrue(RETIRED_ACTIONS.isdisjoint(NAMES))
+        self.assertTrue(RETIRED_ACTIONS.isdisjoint(SEQUENCES))
+        self.assertTrue(RETIRED_ACTIONS.isdisjoint(LINES))
+        self.assertCountEqual(" ".join(CATEGORIES.values()).split(),NAMES)
+        options={"favorites":"comb wave hair double_wave","weights":'{"read":2,"wave":3}'}
+        self.assertEqual(migrate_actions(options,self.pet.settings),{"wave":3})
+        self.assertEqual(self.pet.settings.value("favorites"),"wave hair")
+        self.assertEqual(options["favorites"],"wave hair")
+        self.assertIn("hair",SEQUENCES)
+        self.assertIn("wave",SEQUENCES)
+
+    def test_preview_timelines(self):
+        for key in NAMES:
+            with self.subTest(action=key):
+                m = Motion.preview(key)
+                elapsed = 0.
+                for pose, seconds in m.sequence:
+                    self.assertGreater(seconds, 0)
+                    actual, phase = m.sample(elapsed+seconds/2)
+                    self.assertEqual(actual, pose)
+                    self.assertAlmostEqual(phase, .5)
+                    elapsed += seconds
+                self.assertEqual(m.sample(elapsed+.1)[0], m.rest)
+                self.assertIsNone(m.action)
+        self.assertEqual(sum(frame=="stand" for frame,_ in SEQUENCES["wink"]),1)
+        self.assertNotIn("kick_l",dict(SEQUENCES["meteor"]))
+
+    def test_walk_and_release(self):
+        p = self.pet
+        area = p.screen().availableGeometry()
+        for side in (-1,1):
+            p.pin_peek(side,area)
+            p.interact("stepout")
+            self.assertEqual(side*p.exit_shift,abs(p.exit_shift))
+            self.assertGreater(abs(p.exit_shift),0)
+            for pose in ("profile","pass1","stride","pass2","leap"):
+                self.assertEqual(faces_right("stepout",pose,0,p.exit_shift),side<0)
+            p.motion.started -= 3
+            p.tick()
+            self.assertFalse(p.peek_shift)
+        p.pin_top(area)
+        p.interact("land")
+        self.assertFalse(p.hanging)
+        self.assertEqual(p.motion.sample(p.motion.started+.1)[0],"stretch")
+        self.assertEqual(p.motion.sample(p.motion.started+.46)[0],"bend")
+        self.assertEqual(p.motion.sample(p.motion.started+1)[0],"stand")
+
+    def test_pose_continuity(self):
+        # Compare silhouettes a frame apart, excluding particles and the halo.
+        from PySide6.QtGui import QImage, QPainter
+        p = self.pet
+        p.resize_pet(260)
+        p.options.update(ambient=False,particles=0)
+        p.started = 0
+        def center(m, stamp):
+            pose,phase = m.sample(stamp)
+            image = QImage(120,160,QImage.Format.Format_RGBA8888)
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            painter.scale(.4,.4)
+            try:
+                p.draw_character(painter,100+stamp,pose,phase,m.action,True)
+            finally:
+                painter.end()
+            pixels = bytes(image.constBits())[3::4]
+            mask = [i for i,value in enumerate(pixels) if value>125]
+            self.assertTrue(mask)
+            return (sum(i%120 for i in mask)/len(mask),sum(i//120 for i in mask)/len(mask))
+        for key in ("climb","hang","meteor","chin","sit","stand","run","stepout"):
+            with self.subTest(action=key):
+                m = Motion.preview(key)
+                elapsed = 0
+                for _,seconds in m.sequence:
+                    elapsed += seconds
+                    x,y = center(m,elapsed-1/60)
+                    xx,yy = center(m,elapsed+1/60)
+                    self.assertLess(((xx-x)**2+(yy-y)**2)**.5/.4,18, (key,elapsed))
 
     def test_extra_rendering(self):
         from motion import EXTRAS
@@ -399,7 +485,7 @@ app.exec()
         p.open_panel()
         self.assertEqual(results,[14,True,True])
         self.assertEqual(p.options["fps"],31)
-        self.assertEqual(len(NAMES),58)
+        self.assertEqual(len(NAMES),47)
         self.assertFalse({"toy","cuddle"} & p.frames.keys())
         self.assertLessEqual(sum(not a.isSeparator() for a in p.menu.actions()),9)
 

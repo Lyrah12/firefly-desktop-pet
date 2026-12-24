@@ -20,8 +20,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 
 from PySide6.QtGui import QCursor, QRadialGradient, QPen, QActionGroup
-from motion import Motion, load_frames, ROOT, EXTRAS
-from companion import editing, battery_low, DEFAULTS, REMINDERS, fullscreen, idle_seconds, preferences
+from motion import Motion, load_frames, ROOT, EXTRAS, ALIGN, smooth, envelope, faces_right
+from companion import migrate_actions, editing, battery_low, DEFAULTS, REMINDERS, fullscreen, idle_seconds, preferences
 
 
 class FireflyPet(QWidget):
@@ -84,7 +84,7 @@ class FireflyPet(QWidget):
         self.focus_paused = 0
         self.focus_total = self.options["focus"]*60
         self.focus_notice = False
-        self.weights = json.loads(self.options["weights"])
+        self.weights = migrate_actions(self.options, self.settings)
         self.setWindowOpacity(self.options["opacity"]/100)
         self.auto_hidden = self.away = self.auto_sleep = False
         self.last_poke = self.last_feed = -100
@@ -287,8 +287,8 @@ class FireflyPet(QWidget):
             self.peek_origin = self.pos()
         area = self.screen().availableGeometry()
         self.edge_flip = self.geometry().center().x() >= area.center().x()
-        offset = round(self.width()/2 - self.pet_size*.21)
-        self.move(area.right()-self.width()+offset if self.edge_flip else area.left()-offset, self.y())
+        # Keep the window on the chosen screen, even at an internal monitor edge.
+        self.peek_destination = area.right()+1-self.width() if self.edge_flip else area.left()
 
     def next_screen(self):
         screens = QApplication.screens()
@@ -619,8 +619,9 @@ class FireflyPet(QWidget):
         self.travel = None
         if (self.hanging or self.peek_side) and action=="stand" and not self.motion.action:
             action = "land"
-        if self.peek_side and action == "stepout":
-            self.exit_shift = self.peek_offset()
+        dropping = self.hanging and action=="land"
+        if action=="stepout":
+            self.exit_shift = self.peek_offset() if self.peek_side else 0
         self.hanging = False
         self.retreat = self.peek_shift = self.peek_side = self.corner = 0
         if self.peek_origin is not None and action != "peek":
@@ -662,6 +663,8 @@ class FireflyPet(QWidget):
         if not automatic and action != "land":
             self.bond.remember("drag" if action == "lift" else action)
         self.motion.play(action, now)
+        if dropping and self.motion.action=="land":
+            self.motion.sequence = [("stretch",.38),*self.motion.sequence]
         if action in ("pet","sit_pet","reconcile"):
             self.motion.heart_until = now+.92
         self.next_idle = now + self.idle_delay()
@@ -725,7 +728,7 @@ class FireflyPet(QWidget):
         elif self.hanging:
             self.pose = "stretch"
         elif m.action=="stepout":
-            self.peek_shift = self.exit_shift*max(0,1-(now-m.started)/.86)**1.5
+            self.peek_shift = self.exit_shift*(1-smooth((now-m.started)/.82))
         else:
             self.peek_shift = 0
         if self.pose != previous:
@@ -737,9 +740,21 @@ class FireflyPet(QWidget):
             self.track_at = now+.05
         elif self.ledge and getattr(self,"side_peek",False) and not m.action:
             self.pose = "peek"
+        if self.peek_origin is not None and m.action=="peek" and hasattr(self,"peek_destination"):
+            age = now-m.started
+            duration = sum(seconds for _,seconds in m.sequence)
+            margin = min(age,duration-age)
+            travel = smooth(margin/.32)
+            side = 1 if self.edge_flip else -1
+            # Turn around when hidden behind the screen edge, then lean out.
+            shift = (self.width()/2+self.pet_size*.45)*smooth((margin-.12)/.20)
+            shift -= self.pet_size*.69*smooth((margin-.32)/.29)
+            self.peek_shift = side*shift
+            self.move(round(self.peek_origin.x()+(self.peek_destination-self.peek_origin.x())*travel),self.peek_origin.y())
         if self.peek_origin is not None and m.action not in ("peek","wake") and "peek" not in m.queue:
             self.move(self.peek_origin)
             self.peek_origin = None
+            self.peek_shift = 0
         if self.run_origin is not None and m.action not in ("run","chase"):
             self.run_origin = None
             self.keep_on_screen()
@@ -780,7 +795,7 @@ class FireflyPet(QWidget):
                     if random.random()<.38:
                         choices = [key for key in EXTRAS if key not in ("stepout","hang","climb","jealous","sad")]
                         if self.options["routine"] and idle_seconds()>120:
-                            choices += ["read","write","nap"]*3
+                            choices += ["nap","yawn","eyes"]
                     mood = self.bond.mood(now)
                     choices += {"开心":["wave"], "满足":["stretch"], "好奇":["photo"],
                                 "困倦":["doze"], "害羞":["hair"], "闹别扭":["sulk","jealous","sad"]}.get(mood,[])
@@ -982,10 +997,12 @@ class FireflyPet(QWidget):
         painter.drawPixmap(rect.translated(direction*(self.pet_size*.007)),pix,QRectF(pix.rect()))
         painter.restore()
 
-    def expression(self, painter, rect, now, pose, wink=False):
+    def expression(self, painter, rect, now, pose, phase, action):
         standing = pose in ("stand","blink")
         mood = self.bond.mood(now)
-        lids = 1 if pose == "blink" or wink else self.lids
+        wink = action=="wink" and pose=="stand"
+        lids = (envelope(phase,.29,.32) if pose=="blink" else
+                envelope((phase-.32)/.24,.35,.45) if wink else self.lids)
         painter.save()
         painter.translate(rect.topLeft())
         if standing:
@@ -1156,6 +1173,9 @@ class FireflyPet(QWidget):
         painter.end()
 
     def draw_character(self, painter, now, pose, t, action, preview=False):
+        if action=="land" and pose=="stretch":
+            # Reuse just the release part of a timed hang.
+            action,t = "hang", .76+.24*t
         rect = self.sprite_rect(pose)
         key = "stand" if pose == "blink" else pose
         if getattr(self, "pixel_ratio", None) != self.devicePixelRatioF():
@@ -1174,18 +1194,48 @@ class FireflyPet(QWidget):
         beat = math.sin(math.pi * t)
         scale_y = 1 + .005 * math.sin((now-self.started)*1.95)
         angle = dy = 0
+        dx = ALIGN.get(pose,0)*self.pet_size/260
+        pinned = self.hanging and not preview
+        flipped = faces_right(action,pose,0 if preview else self.run_distance,0 if preview else self.exit_shift)
+        if pose=="peek" and not preview:
+            flipped = self.edge_flip
+        if action=="peek" and not preview and pose in ("profile","quarter"):
+            flipped = self.edge_flip if now-self.motion.started<.5 else not self.edge_flip
+        if flipped:
+            dx = -dx
         if pose in ("happy", "smile", "nuzzle"):
             angle = 3 * beat
             scale_y += .018 * beat
         elif pose == "blink" and action == "pet":
             scale_y -= .027 * beat
         elif pose == "bend":
-            scale_y -= .06 * beat
+            if action in ("sit","sleep"):
+                scale_y += .058-.12*smooth(t)
+            elif action in ("stand","wake"):
+                scale_y += .12*smooth(t)-.062
+            elif action in ("perch","glow","meteor","chin","swing"):
+                scale_y += .078*(1-smooth(t))
+            elif action in ("hang","climb","land","lift"):
+                scale_y += .095-.13*beat
+            else:
+                scale_y += .047-.085*beat
+        elif pose=="squat":
+            if action in ("sit","stand"):
+                scale_y += .083-.04*beat
+            else:
+                scale_y += .065*(1-smooth(t) if action=="sleep" else smooth(t) if action=="wake" else .4)
+        elif pose=="side":
+            if action=="sleep":
+                scale_y -= .052*smooth(t)
+            elif action=="wake":
+                scale_y -= .052*(1-smooth(t))
+            elif action=="nap":
+                scale_y -= .048
         elif pose in ("stride", "leap"):
-            dy = -self.pet_size * .055 * beat
+            dy = -self.pet_size*(.024+.035*beat if pose=="stride" else .066+.037*beat)
         elif pose == "drag":
-            angle = 8*math.sin(t*15) if action=="double_wave" else self.tilt + 1.3 * math.sin(t*5)
-            dy = -self.pet_size * .05
+            angle = self.tilt + 1.3 * math.sin(t*5)
+            dy = -self.pet_size*.05*(envelope(t) if action=="lift" else 1)
         elif pose == "stretch":
             scale_y += .045 * beat
         elif pose == "chew":
@@ -1196,41 +1246,71 @@ class FireflyPet(QWidget):
             angle = 2.4 * beat
         elif pose == "stand":
             angle = self.head_turn*2.15+.6*math.sin(now*.82)
-            if action=="music":
-                angle += 4*math.sin(now*6.3)
             if self.surprise_until>now:
                 dy = -self.pet_size*.047*math.sin((self.surprise_until-now)*math.pi/.38)
         if pose=="peek" and not preview and self.peek_side and self.options["edge_motion"]:
             angle = self.peek_side*(1.65*math.sin(now*1.57)+self.corner*4.2)+self.head_turn*1.7
             dy = self.pet_size*.012*math.sin(now*2.3)
-        if action in ("hang","climb"):
-            angle = 3.2*math.sin(now*2.7)
-            dy = -self.pet_size*(.14+.02*math.sin(now*3))
+        if pose=="stretch" and action in ("hang","climb"):
+            # Hold the grip for a persistent top-edge hang. A timed gesture
+            # instead releases the rings and returns to ground before landing.
+            strength = smooth((now-self.entered_edge)/.32) if pinned else envelope(t,.16,.24)
+            rise = .105
+            sway = math.sin(now*2.7) if pinned else math.sin(math.tau*2*t)
             if action=="climb":
-                dy += self.pet_size*(.16-.32*t+.03*math.sin(t*math.pi*8))
+                # Solve the body lift and roll together so one grip bears
+                # weight while the other advances. Wrist spacing is 267/480.
+                left = .077*(smooth((t-.12)/.12)+smooth((t-.40)/.12))
+                right = .077*(smooth((t-.26)/.12)+smooth((t-.54)/.12))
+                rise = .032+(left+right)/2
+                angle = math.degrees(math.atan2(left-right,267/480))*strength
+                sway = 0.
+            else:
+                angle = 2.1*sway*strength
+            dy = -self.pet_size*strength*(rise+.009*sway)
+            scale_y = 1+.007*strength*sway
+        elif pose=="sky":
+            angle = -1.8*beat
+            dx += self.pet_size*.02*(1-beat)
+        elif pose=="chin":
+            dy = -self.pet_size*(.16+.016*(1-beat))
+        elif pose=="perch" and action=="chin":
+            scale_y -= .045*beat
+        elif pose=="lower":
+            if action in ("sit","perch","glow","meteor","chin","swing"):
+                scale_y -= .061*smooth(t)
+            elif action in ("stand","land","lift"):
+                scale_y -= .042*(1-smooth(t))
+            elif action in ("feed","share","nap"):
+                scale_y -= .036+.016*beat
+            else:
+                scale_y -= .03*beat
+        elif pose=="lean":
+            if action=="sleep":
+                scale_y += .064-.105*smooth(t)
+            elif action=="wake":
+                scale_y += .105*smooth(t)-.041
+            else:
+                scale_y += .043-.08*beat
+        elif pose=="peek" and action=="peek" and not self.peek_side:
+            dy = -self.pet_size*.058*(1-beat)
         painter.save()
         anchor = QPointF(self.width()/2, self.height()-20)
-        if action in ("hang","climb"):
-            anchor.setY(rect.top()+rect.height()*.2)
+        if pose=="stretch" and action in ("hang","climb"):
+            anchor = rect.topLeft()+QPointF(rect.width()*187.5/370,rect.height()*107.5/498)
         elif pose=="peek":
             anchor.setY(rect.center().y())
         elif pose == "drag":
             anchor.setY(rect.top()+rect.height()*.25)
         elif pose in ("perch", "kick_l", "kick_r", "glow", "sky"):
             anchor.setY(rect.top()+rect.height()*.80)
-        elif pose == "chin" and (self.docked or self.ledge):
-            dy = -.16*self.pet_size
-        elif pose == "peek" and action == "peek":
-            dy = -beat*self.pet_size*.06
-        if action not in ("hang","climb"):
-            self.draw_ground(painter,rect,pose,dy)
-        painter.translate(anchor + QPointF(0, dy))
+        if pose!="stretch" or action not in ("hang","climb"):
+            self.draw_ground(painter,rect.translated(dx,0),pose,dy)
+        painter.translate(anchor + QPointF(dx, dy))
         elapsed = now-getattr(self, "pose_since", 0)
-        if not preview and elapsed < .11 and pose not in ("drag","leap","stride","pass1","pass2"):
+        if not preview and 0 <= elapsed < .11 and pose not in ("drag","leap","stride","pass1","pass2"):
             scale_y -= .012*math.sin(math.pi*elapsed/.11)
         painter.rotate(angle)
-        flipped = (action in ("run","chase") and self.run_distance>0 and
-                   pose in ("stride","leap","pass1","pass2")) or (pose=="peek" and self.edge_flip and not preview)
         painter.scale(-1 if flipped else 1, scale_y)
         painter.translate(-anchor)
         if self.options["ambient"] and not self.options["economy"]:
@@ -1257,7 +1337,7 @@ class FireflyPet(QWidget):
         if pose in ("stand", "perch","peek"):
             self.draw_gaze(painter, rect, pix, pose)
         if pose in ("stand","blink","perch","kick_r"):
-            self.expression(painter, rect, now, pose, action=="wink" and .36<t<.72)
+            self.expression(painter,rect,now,pose,t,action)
         if pose=="peek" and self.lids:
             painter.save()
             painter.translate(rect.topLeft())
@@ -1270,11 +1350,11 @@ class FireflyPet(QWidget):
                 details.line(painter,"#663c43",4,(x-15,y-6),(x-2,y+3),(x+14,y+5))
             painter.restore()
         if action in EXTRAS:
-            details.accessories(painter,rect,pose,action,t,now)
+            details.accessories(painter,rect,pose,action,t,now,pinned)
         painter.restore()
+        rect = rect.translated(dx,dy)
         if (self.options["burst"] and not self.options["economy"] and
-                (pose in ("release","armor") or (pose=="spark" and action=="stars")
-                 or (action=="fireworks" and pose=="back"))):
+                (pose in ("release","armor") or (pose=="spark" and action=="stars"))):
             details.sparks(painter,rect,action,t,self.options["particles"]/100)
         if pose in ("glow", "wish", "photo","spark","release","sky","armor") or (pose == "perch" and action == "glow") or action=="chase":
             self.draw_lights(painter, rect, pose, t, action)

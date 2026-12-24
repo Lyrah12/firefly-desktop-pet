@@ -98,74 +98,88 @@ def load_frames():
 
 RUN = [("pass1", .105), ("stride", .105), ("pass2", .105), ("leap", .105)]
 SEQUENCES = {
-    "lift": [("drag", 1.2), ("bend", .25)],
+    "lift": [("lower", .12), ("drag", 1.15), ("bend", .22), ("lower", .15)],
     "palm": [("cupped", .72), ("spark", 1.05), ("release", 1.45), ("wish", .74)],
-    "meteor": [("perch", .42), ("sky", 3.35), ("kick_l", .35)],
-    "sneak": [("quarter", .17), ("turn", .42), ("hidecake", .84), ("caught", 1.35), ("shy", .94), ("fold", .2)],
+    "meteor": [("perch", .42), ("sky", 3.35), ("perch", .55)],
+    "sneak": [("quarter", .19), ("turn", .42), ("quarter", .16), ("hidecake", .84), ("caught", 1.18), ("shy", .86), ("chest", .23)],
     "transform": [("cupped", .44), ("spark", .52), ("armor", 1.72), ("release", .64), ("blink", .14)],
     "reconcile": [("turn", .56), ("quarter", .16), ("shy", .75), ("nuzzle", 1.15), ("blink", .14)],
-    "peek": [("peek", 2.7)],
-    "chin": [("perch", .2), ("chin", 3.25), ("perch", .32)],
-    "chase": [("bend", .18)] + RUN * 4 + [("bend", .17), ("spark", 1.23), ("release", .92)],
-    "perch": [("lower", .12), ("bend", .16), ("perch", .28)],
-    "doze": [("drowsy", 1.4), ("blink", .54), ("rub", .81), ("blink", .13)],
+    "peek": [("quarter", .17), ("profile", .15), ("peek", 2.20), ("profile", .15), ("quarter", .17)],
+    "chin": [("perch", .46), ("chin", 2.94), ("perch", .48)],
+    "chase": [("quarter", .18)] + RUN * 4 + [("pass1", .09), ("quarter", .15), ("cupped", .23), ("spark", 1.08), ("release", .92), ("chest", .2)],
+    "perch": [("lower", .13), ("bend", .18), ("perch", .32)],
+    "doze": [("drowsy", 1.2), ("blink", .38), ("rub", .64), ("blink", .18)],
     "swing": [("perch", .23), ("kick_l", .39), ("perch", .23), ("kick_r", .39)] * 2,
-    "glow": [("perch", .8), ("glow", 3.4), ("kick_l", .48)],
+    "glow": [("perch", .50), ("glow", 3.30), ("perch", .4)],
     "wave": [("chest", .18), ("greet", .24), ("wave", .81), ("greet", .36), ("chest", .22)],
     "hair": [("chest", .15), ("brush", .26), ("hair", .94), ("brush", .22), ("blink", .12)],
     "pout": [("pout", 1.56)],
-    "sulk": [("pout", .48), ("quarter", .12), ("profile", .16), ("back", 1.58), ("turn", .82), ("quarter", .2), ("fold", .3)],
+    "sulk": [("pout", .48), ("quarter", .19), ("profile", .19), ("back", 1.32), ("turn", .67), ("quarter", .23), ("fold", .3)],
     "photo": [("fold", .2), ("camera_low", .46), ("camera_up", .25), ("photo", 1.32),
               ("camera_up", .32), ("camera_low", .73), ("fold", .22)],
     "wish": [("wish", 3.8), ("blink", .19)],
-    "full": [("full", 2.1), ("rub", .55)],
+    "full": [("full", 1.86), ("chest", .26), ("blink", .16), ("rub", .45)],
     "pet": [("stand", .08), ("blink", .16), ("happy", .87), ("nuzzle", .46), ("blink", .14)],
     "sit_pet": [("smile", 1.45)],
-    "feed": [("bend", .18), ("accept", .19), ("take", .49), ("taste", .17), ("bite", .42),
-             ("chew", 1.12), ("savor", .62), ("kneel", .45), ("bend", .19)],
-    "stretch": [("rub", .72), ("blink", .18), ("stretch", 1.26), ("rub", .47)],
+    "feed": [("lower", .12), ("bend", .16), ("accept", .19), ("take", .49), ("taste", .17), ("bite", .42),
+             ("chew", 1.12), ("savor", .62), ("kneel", .45), ("bend", .19), ("lower", .14)],
+    "stretch": [("rub", .64), ("blink", .2), ("lower", .15), ("stretch", 1.19), ("lower", .16), ("rub", .39)],
     "sleep": [("drowsy", .73), ("rub", .86), ("bend", .18), ("squat", .14),
               ("side", .42), ("lean", .45), ("rise", .68)],
     "wake": [("rise", .58), ("lean", .34), ("side", .26), ("squat", .16), ("bend", .15), ("rub", .54)],
-    "sit": [("lower", .13), ("bend", .16), ("squat", .13), ("side", .19)],
-    "stand": [("side", .14), ("squat", .13), ("bend", .16), ("lower", .12)],
-    "land": [("bend", .26)],
-    "run": [("bend", .18)] + RUN * 4 + [("bend", .19)],
+    "sit": [("lower", .16), ("bend", .18), ("squat", .19), ("sit", .14)],
+    "stand": [("sit", .09), ("squat", .18), ("bend", .18), ("lower", .16)],
+    "land": [("bend", .2), ("lower", .16)],
+    "run": [("quarter", .18)] + RUN * 4 + [("pass1", .09), ("quarter", .16), ("lower", .14)],
 }
 
 
 # Gallery title, action description, and timed poses from the shipped atlases.
 EXTRAS = {
-    "yawn": ("打哈欠","夜深了",[("drowsy",.8),("stretch",1.1),("rub",.52),("blink",.2)]),
+    "yawn": ("打哈欠","夜深了",[("drowsy", .8), ("blink", .14), ("stretch", 1.1), ("blink", .15), ("rub", .52), ("blink", .2)]),
     "eyes": ("揉眼睛","揉掉睡意",[("blink",.24),("rub",.72),("drowsy",.38),("rub",.64),("blink",.19)]),
-    "comb": ("梳头发","整理发梢",[("fold",.3),("brush",.4),("hair",.72),("brush",.35),("hair",.63),("chest",.3)]),
     "dress": ("整理裙摆","转身整理",[("lower",.38),("fold",.68),("quarter",.28),("turn",.6),("quarter",.28),("fold",.46)]),
-    "watch": ("看时间","一只小怀表",[("chest",.32),("fold",1.9),("drowsy",.6),("blink",.18)]),
-    "heart": ("比个心","一颗小小的心",[("chest",.35),("cupped",1.62),("happy",.8)]),
-    "wink": ("眨单眼","只对你眨眼",[("stand",.48),("stand",.72),("greet",.65)]),
-    "cheer": ("双手欢呼","给你加油",[("bend",.24),("stretch",.49),("release",.68),("stretch",.45),("release",.71),("happy",.6)]),
-    "blush": ("害羞低头","悄悄红了脸",[("chest",.43),("shy",1.25),("turn",.55),("shy",.72)]),
-    "jealous": ("吃醋","哼，看看我",[("pout",.9),("quarter",.2),("turn",1.06),("quarter",.26),("pout",.71)]),
-    "spy": ("偷偷观察","从背后回头",[("profile",.26),("back",.65),("turn",1.1),("back",.6),("quarter",.24)]),
+    "wink": ("眨单眼","只对你眨眼",[("stand", 1.16), ("greet", .48), ("chest", .22)]),
+    "blush": ("害羞低头","悄悄红了脸",[("chest", .36), ("shy", 1.16), ("quarter", .18), ("turn", .52), ("quarter", .2), ("shy", .58), ("chest", .21)]),
+    "jealous": ("吃醋","哼，看看我",[("pout", .82), ("quarter", .23), ("turn", .95), ("quarter", .26), ("pout", .62), ("chest", .18)]),
+    "spy": ("偷偷观察","从背后回头",[("quarter", .16), ("profile", .2), ("back", .6), ("turn", .95), ("back", .46), ("profile", .17), ("quarter", .2)]),
     "sad": ("委屈低头","等你安慰",[("pout",.74),("shy",1.24),("drowsy",.75),("shy",.61)]),
-    "read": ("读书","翻开星图",[("chest",.3),("fold",4.6),("blink",.16),("chest",.4)]),
-    "write": ("写日记","记下今天",[("chest",.32),("fold",3.6),("chest",.46)]),
-    "music": ("戴耳机","安静地听歌",[("lower",.28),("stand",4.3),("happy",.72)]),
-    "nap": ("趴着小憩","短暂休息",[("bend",.21),("squat",.22),("side",.25),("lean",.46),("rise",1.8),("lean",.32),("side",.25),("squat",.21),("bend",.23)]),
-    "drink": ("喝饮料","一起补充水分",[("chest",.32),("cupped",2.6),("happy",.72)]),
-    "share": ("分享蛋糕","一人一半",[("bend",.19),("accept",.49),("take",1.18),("accept",1.1),("savor",.65),("bend",.22)]),
-    "snacks": ("找零食","找到了！",[("quarter",.3),("profile",.46),("back",.64),("hidecake",1.2),("caught",.86)]),
+    "nap": ("趴着小憩","短暂休息",[("lower", .12), ("bend", .2), ("squat", .2), ("side", .3), ("lean", .46), ("rise", 1.8), ("lean", .38), ("side", .3), ("squat", .2), ("bend", .2), ("lower", .12)]),
+    "drink": ("喝饮料","一起补充水分",[("chest", .32), ("cupped", 2.92), ("chest", .24), ("blink", .16)]),
+    "share": ("分享蛋糕","一人一半",[("lower", .12), ("bend", .18), ("accept", .38), ("take", 1.22), ("taste", .42), ("savor", .74), ("kneel", .21), ("bend", .16), ("lower", .12)]),
+    "snacks": ("找零食","找到了！",[("quarter", .3), ("profile", .42), ("back", .58), ("hidecake", .98), ("caught", .78), ("fold", .22)]),
     "fireflies": ("放飞萤火","看它们飞走",[("cupped",.62),("spark",1.2),("release",2.1)]),
     "stars": ("收集星光","将星星捧在手心",[("wish",1.24),("spark",2.3),("cupped",.82)]),
-    "fireworks": ("看烟花","星空下的花火",[("quarter",.25),("profile",.34),("back",3.9),("turn",.75),("quarter",.22)]),
-    "hang": ("悬挂","拖到屏幕顶部",[("stretch",2.9)]),
-    "climb": ("向上攀爬","沿吊环向上",[("stretch",3.25)]),
-    "wipe": ("擦嘴","吃完要擦干净",[("bend",.21),("kneel",.34),("savor",1.9),("kneel",.32),("bend",.24)]),
-    "double_wave": ("双手挥舞","挥手打招呼",[("bend",.21),("drag",1.72),("greet",.55),("chest",.24)]),
-    "hide_face": ("捂脸","躲进手帕里",[("shy",.58),("cupped",1.65),("shy",.68)]),
-    "stepout": ("走出边缘","单击探头的她",[("quarter",.19),("profile",.15),*RUN,("quarter",.19),("greet",.68)]),
+    "hang": ("悬挂","拖到屏幕顶部",[("lower", .12), ("bend", .18), ("stretch", 2.92), ("bend", .2), ("lower", .15)]),
+    "climb": ("向上攀爬","沿吊环向上",[("lower", .14), ("bend", .18), ("stretch", 3.45), ("bend", .24), ("lower", .18)]),
+    "stepout": ("走出边缘","单击探头的她",[("quarter",.15),("profile",.14),*RUN,("pass1",.1),("quarter",.18),("greet",.48),("chest",.21)]),
 }
 SEQUENCES.update({key: entry[2] for key,entry in EXTRAS.items()})
+
+
+def smooth(x):
+    x = min(1., max(0., x))
+    return x*x*(3-2*x)
+
+
+def envelope(t, attack=.16, release=.16):
+    return smooth(t/attack)*smooth((1-t)/release)
+
+
+def faces_right(action, pose, run_distance, exit_shift):
+    if action=="stepout":
+        return exit_shift < 0 and pose in ("profile","quarter","pass1","stride","pass2","leap")
+    return action in ("run","chase") and run_distance>0 and pose in ("stride","leap","pass1","pass2","quarter")
+
+
+# Measured lateral offsets of the torso/face across atlas sheets, at 260 px.
+# Keep the slight weight shift, while cancelling artwork registration differences.
+ALIGN = {"fold":8, "chest":8, "greet":7, "brush":9, "camera_low":8, "camera_up":8,
+         "quarter":-8, "profile":-17, "turn":-12, "hidecake":7, "caught":7,
+         "sky":25, "glow":9, "release":8, "cupped":7, "spark":8, "happy":-9,
+         "full":13, "rub":-4, "wish":8, "shy":2, "lean":5, "rise":6, "sleep":6,
+         "accept":5, "taste":6, "savor":6, "hair":6, "drowsy":5, "nuzzle":1,
+         "chew":-4, "take":-2, "bite":-2, "chin":-6}
 
 
 class Motion:
@@ -175,6 +189,13 @@ class Motion:
         self.started = now
         self.heart_until = 0
         self.queue = []
+
+    @classmethod
+    def preview(cls, key):
+        timeline = cls(0.)
+        timeline.rest = {"stand":"sit","sit_pet":"sit","wake":"sleep"}.get(key,"stand")
+        timeline.play("lift" if key=="drag" else key,0.)
+        return timeline
 
     def play(self, action, now):
         if action == "drag":
@@ -203,7 +224,7 @@ class Motion:
             action = "wake"
         elif self.rest == "sit" and action == "pet":
             action = "sit_pet"
-        elif seated and (action in EXTRAS or action in ("stretch", "run", "hair", "wave", "photo", "wish", "full",
+        elif seated and (action in EXTRAS or action in ("stretch", "run", "hair", "wave", "photo", "wish", "full", "peek",
                                   "palm", "transform", "sneak", "chase")):
             self.queue = [action]
             action = "stand"
@@ -211,7 +232,7 @@ class Motion:
             self.queue.clear()
         self._start(action, now)
         if seated and action == "feed":
-            self.sequence = [("kneel", .18)] + self.sequence[1:-1]
+            self.sequence = [("kneel", .18)] + self.sequence[2:-2]
             self.rest = previous
         elif seated and action == "sleep":
             self.sequence = self.sequence[4:]

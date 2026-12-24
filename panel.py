@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QColor, QPixmap, QPainter
 from PySide6.QtWidgets import (QWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QApplication)
-from motion import SEQUENCES, EXTRAS
+from motion import SEQUENCES, EXTRAS, Motion
 from bond import UNLOCKS
 from PySide6.QtCore import QRectF, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QPen, QRadialGradient
@@ -145,9 +145,9 @@ TRIGGERS = {"pet":"单击头部", "sit_pet":"坐下后摸头", "pout":"站立时
             "chase":"开启随机移动后偶遇", "peek":"位置与显示 → 探头", "sleep":"日常动作 → 睡觉"}
 
 
-CATEGORIES.update({"生活":"yawn eyes comb dress watch read write music nap drink share snacks wipe",
-                   "表情":"heart wink cheer blush jealous spy sad double_wave hide_face",
-                   "奇遇":"fireflies stars fireworks hang climb stepout"})
+CATEGORIES.update({"生活":"yawn eyes dress nap drink share snacks",
+                   "表情":"wink blush jealous spy sad",
+                   "奇遇":"fireflies stars hang climb stepout"})
 TRIGGERS.update({key:entry[1] for key,entry in EXTRAS.items()})
 
 
@@ -223,13 +223,10 @@ def gallery(pet):
         if not page.isVisible() or image.isHidden():
             return
         elapsed = (time.monotonic()-page.start) % page.duration
-        for pose, seconds in clips[page.key]:
-            if elapsed < seconds:
-                break
-            elapsed -= seconds
-        else:
-            elapsed = seconds
-        pix, _, y, zoom = pet.frames["stand" if pose=="blink" else pose]
+        if elapsed < page.previous_time:
+            page.timeline = Motion.preview(page.key)
+        page.previous_time = elapsed
+        pose, phase = page.timeline.sample(elapsed)
         ratio = page.devicePixelRatioF()
         canvas = QPixmap(round(246*ratio), round(248*ratio))
         canvas.setDevicePixelRatio(ratio)
@@ -237,18 +234,25 @@ def gallery(pet):
         painter = QPainter(canvas)
         painter.setRenderHints(QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.Antialiasing)
         painter.translate(123, 228)
-        scale = min(.43*zoom, 236/pix.width(), 217/y)
-        ratio = scale / (pet.pet_size/480*zoom)
+        ratio = page.scale * 480 / pet.pet_size
         painter.scale(ratio,ratio)
         painter.translate(-pet.width()/2,-pet.height()+20)
-        pet.draw_character(painter, time.monotonic(), pose, min(1,elapsed/seconds), page.key, True)
+        pet.draw_character(painter, time.monotonic(), pose, phase, page.timeline.action, True)
         painter.end()
         image.setPixmap(canvas)
 
     def select():
         page.key = items.currentItem().data(Qt.ItemDataRole.UserRole)
         page.start = time.monotonic()
-        page.duration = sum(t for _,t in clips[page.key])+.45
+        page.timeline = Motion.preview(page.key)
+        page.previous_time = 0
+        page.duration = sum(t for _,t in page.timeline.sequence)+.45
+        # Fit the entire sequence once. A separate fit per frame makes the
+        # character change size as an arm extends or the body turns.
+        page.scale = .37 if page.key in ("hang","climb") else .42
+        for key,_ in [*page.timeline.sequence,(page.timeline.rest,0)]:
+            pix,x,y,z = pet.frames["stand" if key=="blink" else key]
+            page.scale = min(page.scale, 119/(max(x,pix.width()-x)*z),215/(y*z))
         hint.setText(NAMES[page.key]+"  ·  "+TRIGGERS.get(page.key, "从图鉴播放"))
         for seconds, (action, _) in UNLOCKS.items():
             if page.key == action:
