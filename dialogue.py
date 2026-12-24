@@ -1,0 +1,41 @@
+"""Short, context-aware lines. Keep the quiet moments between interactions."""
+import random
+import time
+
+
+LINES = {
+    "pet": ("嗯……这样很舒服。", "头发有点乱了？", "那就，再陪我一会儿吧。"),
+    "feed": ("橡木蛋糕卷！我最喜欢这个了。", "要不要一人一半？", "这次，我想慢慢吃。"),
+    "full": ("这块留到明天，好吗？", "唔……真的吃不下了。"),
+    "sulk": ("再戳的话，我可要躲开了。", "我也会不好意思的呀。"),
+    "glow": ("看，它在我指尖停下了。", "嘘……别惊动它。"),
+    "reconcile": ("其实……我没生气。", "好啦，那就说好了。"),
+    "sneak": ("咦？你看见啦……", "我只尝了一小口。"),
+    "palm": ("这一点光，送给你。", "把手伸过来，轻一点哦。"),
+    "chase": ("它往那边飞去了！", "等等，还有一只……"),
+    "photo": ("这一刻，我想留住。", "一起拍张照吧？"),
+    "wish": ("如果还能再来这里……", "你许了什么愿？"),
+    "meteor": ("刚才那颗，你看见了吗？", "来得及许愿吗？"),
+    "wave": ("在这里！", "又见面啦。"),
+    "sleep": ("晚安。明天见。", "我先睡一会儿……"),
+    "transform": ("准备好了。", "就让我来吧。"),
+}
+
+
+class Dialogue:
+    def __init__(self):
+        self.last = {}
+        self.next_auto = 0.
+
+    def choose(self, action, now, automatic, intensity):
+        if not intensity or (automatic and (now < self.next_auto or random.random() > .22*intensity)):
+            return ""
+        if action == "wake":
+            return "早安。睡得好吗？" if 5 <= time.localtime().tm_hour < 11 else "嗯……我醒了。"
+        choices = LINES.get(action, ())
+        if not choices:
+            return ""
+        line = random.choice([s for s in choices if s != self.last.get(action)] or choices)
+        self.last[action] = line
+        self.next_auto = now + 100
+        return line
