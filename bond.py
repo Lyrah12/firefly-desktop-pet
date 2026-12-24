@@ -1,5 +1,6 @@
 """Companion state, stored in the same per-user settings as the window."""
-from datetime import date
+from datetime import date, timedelta
+import json
 
 MOODS = {
     "开心": "pet wave swing reconcile release chase",
@@ -23,16 +24,61 @@ class Bond:
         self.seconds = settings.value("together", 0, type=int)
         self.last = self.saved = now
         self.feeling, self.until = "平静", now
+        self.day = date.today()
+        self.log = self.history(self.day)
+        self.mood_since = now
+        self.total_focus = settings.value("totalFocus",settings.value("minutes",0,type=int),type=int)
 
     def record(self, now, visible):
         if visible:
-            self.seconds += min(2, max(0, now-self.last))
+            delta = min(2,max(0,now-self.last))
+            self.seconds += delta
+            self.rollover()
+            self.log["seconds"] += delta
         self.last = now
         if now-self.saved >= 30:
             self.save()
             self.saved = now
 
+    def history(self, day):
+        raw = self.settings.value("days/"+day.isoformat(),"")
+        if raw:
+            try:
+                entry = json.loads(raw)
+                if (type(entry["seconds"]) in (int,float) and type(entry["minutes"]) is int
+                        and isinstance(entry["actions"],dict)):
+                    return entry
+            except (TypeError,KeyError,ValueError):
+                pass
+        return {"seconds":0, "actions":{}, "minutes":0}
+
+    def rollover(self):
+        if date.today() != self.day:
+            self.save()
+            self.day = date.today()
+            self.log = self.history(self.day)
+
+    def achievements(self):
+        streak = best = 0
+        last = None
+        self.save()
+        self.settings.beginGroup("days")
+        dates = sorted(self.settings.childKeys())
+        self.settings.endGroup()
+        for stamp in dates:
+            day = date.fromisoformat(stamp)
+            entry = self.log if day == self.day else self.history(day)
+            if not any(entry.values()):
+                continue
+            streak = streak+1 if last and day-last == timedelta(days=1) else 1
+            last = day
+            best = max(best,streak)
+        return [("第一块蛋糕",self.settings.value("count/feed",0,type=int),1),
+                ("摸头达人",self.settings.value("count/pet",0,type=int),100),
+                ("连续陪伴七天",best,7),("专注一百小时",self.total_focus,6000)]
+
     def save(self):
+        self.settings.setValue("days/"+self.day.isoformat(),json.dumps(self.log))
         self.settings.setValue("together", int(self.seconds))
 
     def mood(self, now):
@@ -43,10 +89,15 @@ class Bond:
             action = "reconcile"
         if action == "wake":
             self.until = now
+        if self.mood(now)=="闹别扭" and action not in ("reconcile","feed","sleep","wake"):
+            return action
+        if action in ("jealous","sad"):
+            self.feeling,self.until,self.mood_since = "闹别扭",now+48,now
         for mood, actions in MOODS.items():
             if action in actions.split():
                 self.feeling = mood
-                self.until = now + (16 if mood == "闹别扭" else 32)
+                self.mood_since = now
+                self.until = now + (48 if mood == "闹别扭" else 32)
         return action
 
     def occasion(self, today, birthday):
@@ -59,6 +110,9 @@ class Bond:
                 "12-31": "今年的最后一天，也想和你一起度过。"}.get(day, "")
         if day == self.first[5:] and stamp != self.first:
             line = "今天是我们相遇的纪念日！"
+        days = (today-date.fromisoformat(self.first)).days+1
+        if days in (7,30,100,365):
+            line = f"今天是相遇的第 {days} 天，谢谢你一直在。"
         if birthday == day:
             line = "生日快乐！许个愿吧。"
         if line:
@@ -71,3 +125,47 @@ class Bond:
                 self.settings.setValue("gift/"+action, True)
                 return action, line
         return None
+
+    @property
+    def interactions(self):
+        return self.settings.value("interactions", 0, type=int)
+
+    def remember(self, action):
+        self.rollover()
+        counts = self.log["actions"]
+        counts[action] = counts.get(action,0)+1
+        self.settings.setValue("interactions", self.interactions + 1)
+        self.settings.setValue("recent", action)
+        if action in ("pet", "feed"):
+            self.settings.setValue("count/" + action, self.settings.value("count/" + action, 0, type=int)+1)
+
+    def level(self):
+        score = self.interactions + int(self.seconds // 600)
+        return ("初见" if score < 20 else "熟悉" if score < 80 else "知己", score)
+
+    def today(self):
+        if self.settings.value("focusDay") != date.today().isoformat():
+            return 0, 0
+        return tuple(self.settings.value(k, 0, type=int) for k in ("sessions", "minutes"))
+
+    def complete(self, minutes):
+        self.rollover()
+        self.log["minutes"] += minutes
+        self.total_focus += minutes
+        self.settings.setValue("totalFocus",self.total_focus)
+        self.save()
+        count, total = self.today()
+        self.settings.setValue("focusDay", date.today().isoformat())
+        self.settings.setValue("sessions", count+1)
+        self.settings.setValue("minutes", total+minutes)
+        self.settings.setValue("recent", "focus")
+
+    def greeting(self, hour):
+        stamp = date.today().isoformat()
+        if self.settings.value("hello") == stamp:
+            return ""
+        self.settings.setValue("hello", stamp)
+        prefix = "早安" if hour < 11 else "下午好" if hour < 18 else "晚上好"
+        memory = {"feed": "还记得上次的蛋糕卷吗？", "pet": "今天也想摸摸头吗？",
+                  "focus": "今天也一起加油吧！"}
+        return prefix+"，"+memory.get(self.settings.value("recent"), "今天也请多关照。")

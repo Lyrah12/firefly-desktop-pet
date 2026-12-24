@@ -134,6 +134,40 @@ SEQUENCES = {
 }
 
 
+# Gallery title, action description, and timed poses from the shipped atlases.
+EXTRAS = {
+    "yawn": ("打哈欠","夜深了",[("drowsy",.8),("stretch",1.1),("rub",.52),("blink",.2)]),
+    "eyes": ("揉眼睛","揉掉睡意",[("blink",.24),("rub",.72),("drowsy",.38),("rub",.64),("blink",.19)]),
+    "comb": ("梳头发","整理发梢",[("fold",.3),("brush",.4),("hair",.72),("brush",.35),("hair",.63),("chest",.3)]),
+    "dress": ("整理裙摆","转身整理",[("lower",.38),("fold",.68),("quarter",.28),("turn",.6),("quarter",.28),("fold",.46)]),
+    "watch": ("看时间","一只小怀表",[("chest",.32),("fold",1.9),("drowsy",.6),("blink",.18)]),
+    "heart": ("比个心","一颗小小的心",[("chest",.35),("cupped",1.62),("happy",.8)]),
+    "wink": ("眨单眼","只对你眨眼",[("stand",.48),("stand",.72),("greet",.65)]),
+    "cheer": ("双手欢呼","给你加油",[("bend",.24),("stretch",.49),("release",.68),("stretch",.45),("release",.71),("happy",.6)]),
+    "blush": ("害羞低头","悄悄红了脸",[("chest",.43),("shy",1.25),("turn",.55),("shy",.72)]),
+    "jealous": ("吃醋","哼，看看我",[("pout",.9),("quarter",.2),("turn",1.06),("quarter",.26),("pout",.71)]),
+    "spy": ("偷偷观察","从背后回头",[("profile",.26),("back",.65),("turn",1.1),("back",.6),("quarter",.24)]),
+    "sad": ("委屈低头","等你安慰",[("pout",.74),("shy",1.24),("drowsy",.75),("shy",.61)]),
+    "read": ("读书","翻开星图",[("chest",.3),("fold",4.6),("blink",.16),("chest",.4)]),
+    "write": ("写日记","记下今天",[("chest",.32),("fold",3.6),("chest",.46)]),
+    "music": ("戴耳机","安静地听歌",[("lower",.28),("stand",4.3),("happy",.72)]),
+    "nap": ("趴着小憩","短暂休息",[("bend",.21),("squat",.22),("side",.25),("lean",.46),("rise",1.8),("lean",.32),("side",.25),("squat",.21),("bend",.23)]),
+    "drink": ("喝饮料","一起补充水分",[("chest",.32),("cupped",2.6),("happy",.72)]),
+    "share": ("分享蛋糕","一人一半",[("bend",.19),("accept",.49),("take",1.18),("accept",1.1),("savor",.65),("bend",.22)]),
+    "snacks": ("找零食","找到了！",[("quarter",.3),("profile",.46),("back",.64),("hidecake",1.2),("caught",.86)]),
+    "fireflies": ("放飞萤火","看它们飞走",[("cupped",.62),("spark",1.2),("release",2.1)]),
+    "stars": ("收集星光","将星星捧在手心",[("wish",1.24),("spark",2.3),("cupped",.82)]),
+    "fireworks": ("看烟花","星空下的花火",[("quarter",.25),("profile",.34),("back",3.9),("turn",.75),("quarter",.22)]),
+    "hang": ("悬挂","拖到屏幕顶部",[("stretch",2.9)]),
+    "climb": ("向上攀爬","沿吊环向上",[("stretch",3.25)]),
+    "wipe": ("擦嘴","吃完要擦干净",[("bend",.21),("kneel",.34),("savor",1.9),("kneel",.32),("bend",.24)]),
+    "double_wave": ("双手挥舞","挥手打招呼",[("bend",.21),("drag",1.72),("greet",.55),("chest",.24)]),
+    "hide_face": ("捂脸","躲进手帕里",[("shy",.58),("cupped",1.65),("shy",.68)]),
+    "stepout": ("走出边缘","单击探头的她",[("quarter",.19),("profile",.15),*RUN,("quarter",.19),("greet",.68)]),
+}
+SEQUENCES.update({key: entry[2] for key,entry in EXTRAS.items()})
+
+
 class Motion:
     def __init__(self, now):
         self.rest = "stand"
@@ -169,8 +203,8 @@ class Motion:
             action = "wake"
         elif self.rest == "sit" and action == "pet":
             action = "sit_pet"
-        elif seated and action in ("stretch", "run", "hair", "wave", "photo", "wish", "full",
-                                  "palm", "transform", "sneak", "chase"):
+        elif seated and (action in EXTRAS or action in ("stretch", "run", "hair", "wave", "photo", "wish", "full",
+                                  "palm", "transform", "sneak", "chase")):
             self.queue = [action]
             action = "stand"
         else:

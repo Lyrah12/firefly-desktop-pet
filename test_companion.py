@@ -6,7 +6,7 @@ from datetime import date
 from unittest.mock import patch
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QProcess
-from PySide6.QtWidgets import QApplication, QListWidget, QLineEdit, QPushButton, QSpinBox, QTabWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QSlider, QListWidget, QLineEdit, QPushButton, QSpinBox, QTabWidget
 from PySide6.QtTest import QTest
 import desktop
 from firefly_pet import FireflyPet
@@ -32,6 +32,182 @@ class CompanionTests(unittest.TestCase):
         self.pet.close()
         self.pet.deleteLater()
         self.app.processEvents()
+
+    def test_focus_lifecycle(self):
+        p = self.pet
+        p.toggle_focus()
+        p.pause_focus()
+        self.assertTrue(0 < p.focus_paused <= 1500)
+        self.assertFalse(p.concentrating)
+        p.update_focus(time.monotonic()+2000)
+        self.assertEqual(p.bond.today(), (0,0))
+        p.pause_focus()
+        self.assertTrue(p.concentrating)
+        p.toggle_focus()
+        self.assertFalse(p.due["focus"])
+        self.assertEqual(p.bond.today(), (0,0))
+        for count in range(1,3):
+            p.toggle_focus()
+            p.set_quiet(True)
+            if count==2:
+                p.manual_hide()
+            p.due["focus"] = time.monotonic()-1
+            p.housekeeping()
+            p.housekeeping()
+            self.assertEqual(p.bond.today(), (count,25*count))
+            self.assertFalse(p.due["focus"])
+            self.assertEqual(p.focus.text(),"开始专注")
+            self.assertFalse(p.message)
+        p.restore()
+        p.set_quiet(False)
+        p.housekeeping()
+        self.assertIn("专注结束",p.message)
+        p.toggle_focus()
+        self.assertTrue(p.concentrating)
+
+    def test_bond_score(self):
+        p = self.pet
+        p.interact("wave", automatic=True)
+        self.assertEqual(p.bond.interactions,0)
+        p.interact("feed")
+        p.bond.seconds = 19*600
+        self.assertEqual(p.bond.level(),("熟悉",20))
+        self.assertIn("蛋糕",p.bond.greeting(10))
+        self.assertEqual(p.bond.greeting(12),"")
+
+    def test_favorites_and_theme(self):
+        p = self.pet
+        results = []
+        def check():
+            dialog = self.app.activeModalWidget()
+            try:
+                tabs = dialog.findChild(QTabWidget)
+                page = tabs.widget(3)
+                items = page.findChild(QListWidget)
+                category = page.findChild(QComboBox)
+                category.setCurrentIndex(1)
+                results.append(all(items.isRowHidden(i) for i in range(items.count())))
+                category.setCurrentIndex(0)
+                items.setCurrentRow(2)
+                next(b for b in page.findChildren(QPushButton) if "收藏" in b.text()).click()
+                category.setCurrentIndex(1)
+                results.append([i for i in range(items.count()) if not items.isRowHidden(i)])
+                tabs.setCurrentIndex(4)
+                tabs.widget(4).findChild(QComboBox).setCurrentIndex(2)
+                results.append(dialog.dirty())
+                tabs.widget(4).findChild(QSlider).setValue(76)
+                next(b for b in dialog.findChildren(QPushButton) if b.text()=="保存设置").click()
+            finally:
+                if dialog.isVisible():
+                    dialog.dirty = None
+                    dialog.reject()
+        QTimer.singleShot(50,check)
+        p.open_panel(True)
+        self.assertEqual(results,[True,[2],True])
+        self.assertEqual(p.options["theme"],2)
+        self.assertEqual(p.options["opacity"],76)
+        self.assertEqual(p.settings.value("favorites"),"feed")
+
+    def test_disabled_random_actions(self):
+        p = self.pet
+        p.weights = dict.fromkeys(NAMES,0)
+        p.next_idle = 0
+        p.tick()
+        self.assertFalse(p.motion.action)
+        self.assertGreater(p.next_idle,time.monotonic())
+        p.options["economy"] = True
+        p.interact("wave")
+        self.assertGreaterEqual(p.timer.interval(),55)
+
+    def test_animated_edges(self):
+        p=self.pet
+        area=p.screen().availableGeometry()
+        p.interact("drag")
+        p.move(area.center().x()-p.width()//2,area.top()-50)
+        p.finish_drag(QPoint(area.center().x(),area.top()))
+        p.motion.started -= 5
+        p.tick()
+        self.assertTrue(p.hanging)
+        self.assertEqual(p.pose,"stretch")
+        self.assertFalse(p.grab().isNull())
+        p.interact("drag")
+        p.move(area.left(),area.center().y()-p.height()//2)
+        p.finish_drag(QPoint(area.left(),area.center().y()))
+        self.assertFalse(p.hanging)
+        self.assertEqual(p.peek_side,-1)
+        p.grab()
+        self.assertFalse(p.solid_at(QPoint(2,2)))
+        self.assertTrue(any(p.solid_at(QPoint(x,y)) for x in range(10,100,10)
+                            for y in range(100,p.height()-20,20)))
+        QTest.mouseClick(p,Qt.MouseButton.LeftButton,pos=QPoint(50,160))
+        self.assertEqual(p.motion.action,"stepout")
+        self.assertFalse(p.peek_side)
+        p.motion.started -= 5
+        p.tick()
+        self.assertEqual(p.peek_offset(),0)
+
+    def test_log_and_recovery(self):
+        p=self.pet
+        p.interact("feed")
+        p.bond.record(p.bond.last+1,True)
+        p.bond.complete(25)
+        day=p.bond.history(date.today())
+        self.assertEqual(day["actions"],{"feed":1})
+        self.assertEqual(day["minutes"],25)
+        self.assertTrue(day["seconds"]>0)
+        self.assertEqual(p.bond.achievements()[0][1],1)
+        p.toggle_focus()
+        p.due["focus"]=time.monotonic()+35
+        p.checkpoint()
+        p.due["focus"]=0
+        p.resume_checkpoint()
+        self.assertTrue(34<=p.focus_paused<=35)
+        p.toggle_focus()
+        self.assertFalse(p.settings.contains("pendingFocus"))
+        p.settings.setValue("pendingFocus","bad data")
+        p.resume_checkpoint()
+        self.assertFalse(p.settings.contains("pendingFocus"))
+
+    def test_backup(self):
+        from pathlib import Path
+        from PySide6.QtWidgets import QFileDialog,QMessageBox
+        p=self.pet
+        file=Path(p.profile.filePath("backup.json"))
+        results=[]
+        def check():
+            dialog=self.app.activeModalWidget()
+            try:
+                buttons={b.text():b for b in dialog.findChildren(QPushButton)}
+                name=next(e for e in dialog.findChildren(QLineEdit) if e.maxLength()==12)
+                name.setText("星光")
+                with patch.object(QFileDialog,"getSaveFileName",return_value=(str(file),"")):
+                    buttons["导出设置"].click()
+                name.clear()
+                with patch.object(QFileDialog,"getOpenFileName",return_value=(str(file),"")), patch.object(
+                        QMessageBox,"information"),patch.object(QMessageBox,"warning") as warning:
+                    buttons["导入设置"].click()
+                    results.append(name.text())
+                    file.write_text('{"version":1,"options":{"fps":99999,"nickname":"no"}}')
+                    buttons["导入设置"].click()
+                    results.extend([warning.called,name.text()])
+            finally:
+                dialog.dirty=None
+                dialog.reject()
+        QTimer.singleShot(50,check)
+        p.open_panel()
+        self.assertEqual(results,["星光",True,"星光"])
+        self.assertEqual(p.options["nickname"],"")
+
+    def test_extra_rendering(self):
+        from motion import EXTRAS
+        p=self.pet
+        for key,(_,_,clip) in EXTRAS.items():
+            p.motion.action=key
+            for pose,_ in clip:
+                p.pose,p.phase=pose,.5
+                self.assertFalse(p.grab().isNull())
+        self.assertLessEqual(len(p.scaled),18)
+        self.assertLessEqual(len(p.outlines),18)
 
     def test_all_clips(self):
         p = self.pet
@@ -73,6 +249,41 @@ class CompanionTests(unittest.TestCase):
         self.assertEqual(b.milestone()[0],"palm")
         self.assertIsNone(b.milestone())
 
+    def test_drag_to_screen_sides(self):
+        p = self.pet
+        area = p.screen().availableGeometry()
+        for size in (200,260,330):
+            p.resize_pet(size)
+            for side in (-1,1):
+                edge = area.left() if side < 0 else area.right()
+                point = QPoint(edge-side*5, area.center().y())
+                p.interact("drag")
+                p.move(point-p.rect().center())
+                p.finish_drag(point)
+                self.assertEqual(p.peek_side,side)
+                self.assertEqual(p.edge_flip,side>0)
+                self.assertEqual(p.settings.value("peekSide",type=int),side)
+                p.motion.started -= 6
+                p.next_idle = 0
+                p.tick()
+                self.assertEqual(p.pose,"peek")
+                self.assertIsNone(p.motion.action)
+                self.assertFalse(p.docked)
+                self.assertFalse(p.grab().isNull())
+                p.manual_hide()
+                p.restore()
+                self.assertEqual(p.geometry().left() if side<0 else p.geometry().right(),edge)
+                p.interact("drag")
+                p.move(area.center()-p.rect().center())
+                p.finish_drag(area.center())
+                self.assertEqual(p.peek_side,0)
+                self.assertEqual(p.motion.action,"land")
+        p.interact("drag")
+        p.move(area.bottomRight()-p.rect().center())
+        p.finish_drag(area.bottomRight())
+        self.assertTrue(p.docked)
+        self.assertEqual(p.peek_side,0)
+
     def test_edge(self):
         p = self.pet
         before = p.pos()
@@ -103,7 +314,7 @@ class CompanionTests(unittest.TestCase):
             self.skipTest("requires Windows compositor")
         child = QProcess()
         child.start(sys.executable, ["-c", """
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QComboBox, QSlider, QLabel
 from PySide6.QtCore import QTimer
 app=QApplication([])
 label=QLabel('Firefly window test')
@@ -188,7 +399,7 @@ app.exec()
         p.open_panel()
         self.assertEqual(results,[14,True,True])
         self.assertEqual(p.options["fps"],31)
-        self.assertEqual(len(NAMES),30)
+        self.assertEqual(len(NAMES),58)
         self.assertFalse({"toy","cuddle"} & p.frames.keys())
         self.assertLessEqual(sum(not a.isSeparator() for a in p.menu.actions()),9)
 
