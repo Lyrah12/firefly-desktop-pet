@@ -38,10 +38,44 @@ def ambience_file(folder,kind):
     return path
 
 
+NOTES = {"menu":(784,1175),"touch":(660,988),"feed":(523,659,784),
+         "star":(988,1319,1568),"badge":(659,784,988,1319),"focus":(523,784,1047,1319),
+         "drag":(440,659),"land":(392,262),"pout":(740,554),
+         "palm":(880,1175,1568),"meteor":(1568,1175,880,659),"transform":(330,494,659,988)}
+
+
+def tone(folder,key):
+    import array,math,wave
+    notes = NOTES[key]
+    path = folder/f"soft-{key}-1.wav"
+    if path.is_file():
+        return path
+    folder.mkdir(parents=True,exist_ok=True)
+    rate = 22050
+    out = array.array("h")
+    spacing = .12 if key in ("badge","focus","meteor") else .065
+    for i in range(int(rate*(len(notes)*spacing+.37))):
+        value = 0
+        for n,f in enumerate(notes):
+            age = i/rate-spacing*n
+            if age>=0:
+                phase = math.tau*f*age
+                value += (math.sin(phase)+.18*math.sin(2.01*phase))*min(1,age*150)*math.exp(-14*age)
+        out.append(round(8500*value))
+    tmp = path.with_suffix(".tmp")
+    with wave.open(str(tmp),"wb") as wav:
+        wav.setparams((1,2,rate,0,"NONE",""))
+        wav.writeframes(out.tobytes())
+    tmp.replace(path)
+    return path
+
+
 class Sounds(QObject):
     def __init__(self,pet):
         super().__init__(pet)
         self.pet=pet
+        from voices import Voice
+        self.voice=Voice(self)
         self.effects={}
         self.active=0
         self.last=0
@@ -60,20 +94,27 @@ class Sounds(QObject):
             self.effects[key]=obj
         return self.effects[key]
 
-    def play(self,key):
-        if not self.enabled() or not self.pet.options["volume"] or time.monotonic()-self.last<.12:
+    def play(self,key,preview=None):
+        volume,soft = preview if preview else (self.pet.options["volume"],self.pet.options["soft_sounds"])
+        if not volume or (not preview and (not self.enabled() or time.monotonic()-self.last<.12)):
             return
         path=media_dir()/(key+".wav")
-        if not path.is_file():
+        if not path.is_file() and soft:
+            try:
+                path = tone(media_dir(),key)
+            except OSError:
+                pass
+        if not path.is_file() and key in EVENTS:
             path=Path(os.environ.get("WINDIR","C:/Windows"))/"Media"/(EVENTS[key]+".wav")
         if path.is_file():
-            obj=self.effect(key,path)
-            obj.setVolume(self.pet.options["volume"]/100)
+            obj=self.effect(str(path),path)
+            obj.setVolume(volume/100)
             obj.play()
             self.last=time.monotonic()
 
     def sync(self):
         p=self.pet
+        self.voice.sync()
         enabled=self.enabled()
         kind=p.options["ambience"] if enabled and p.options["ambient_volume"] else 0
         if not enabled:

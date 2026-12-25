@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout
                                QMessageBox, QSpinBox)
 
 WINDOWS = sys.platform == "win32"
-DEFAULTS = {"updates":False,"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
+DEFAULTS = {"voice":False,"voice_volume":55,"voice_gap":15,"soft_sounds":True,"updates":False,"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
             "area_left":0,"area_right":100,"area_top":0,"area_bottom":100,"limit_area":False,
             "avoid":False,"per_display":True,"battery_saver":True,"audio":False,"volume":25,
             "ambient_volume":15,"mute_night":True,"ambience":0,"custom_color":"#216b60",
@@ -522,6 +522,19 @@ def preferences(pet, show_gallery=False):
     combo(form,"sleep_from","夜间休息开始",hours)
     combo(form,"sleep_to","夜间休息结束",hours)
     note_row(form,"开启按时段活动后，休息时段内离开 10 分钟会自动入睡。起止相同可关闭。")
+    heading(form,"智能对话 · DeepSeek")
+    import chat
+    config_button = QPushButton("设置 API Key 和模型")
+    form.addRow(config_button)
+    key_status = note_row(form,"")
+    def show_api_status():
+        state = "已保存密钥" if pet.settings.contains(chat.SECRET) else "尚未设置密钥"
+        key_status.setText(f"{state} · {pet.chat.model()}。对话配置单独保存。点击气泡或右键「陪她玩 → 和流萤聊聊」开始聊天。")
+    def api_settings():
+        chat.configure(pet,dialog)
+        show_api_status()
+    config_button.clicked.connect(api_settings)
+    show_api_status()
     heading(form,"对话与习惯")
     switch(form,"learn","在本机记录作息与专注习惯")
     slider_row(form,"talk_gap","自动对话最短间隔",0,600,pet.options["talk_gap"]," 秒")
@@ -666,9 +679,28 @@ def preferences(pet, show_gallery=False):
     switch(form,"audio","开启声音")
     switch(form,"mute_night","夜间静音（22:00 至次日 07:00）")
     slider_row(form,"volume","互动音量",0,100,pet.options["volume"],"%")
+    switch(form,"soft_sounds","使用轻柔互动音效")
+    effects_preview = QComboBox()
+    effects_preview.addItems(["圆盘","摸头","投喂","收藏","成就","专注","提起","落地","戳脸","掌心","流星","变身"])
+    test_sound = QPushButton("试听音效")
+    def preview_sound():
+        from soundscape import NOTES
+        if not (pet.quiet or pet.busy) and pet.isVisible():
+            pet.sounds.play(list(NOTES)[effects_preview.currentIndex()],
+                            (boxes["volume"].value(),boxes["soft_sounds"].isChecked()))
+    test_sound.clicked.connect(preview_sound)
+    form.addRow(test_sound,effects_preview)
+    heading(form,"流萤语音")
+    switch(form,"voice","互动时播放流萤中文语音")
+    slider_row(form,"voice_volume","语音音量",0,100,pet.options["voice_volume"],"%")
+    slider_row(form,"voice_gap","语音间隔",0,180,pet.options["voice_gap"]," 秒")
+    from voices import controls as voice_controls
+    voice_controls(pet,dialog,form,boxes,note_row)
+    note_row(form,"自动播放需同时开启声音和互动语音。仅匹配已有录音，智能对话以文字回复。来源为米游社「开拓者笔记」流萤图鉴。")
+    heading(form,"环境声")
     combo(form,"ambience","环境声",["关闭","星光轻鸣","白噪声"])
     slider_row(form,"ambient_volume","环境音量",0,100,pet.options["ambient_volume"],"%")
-    note_row(form,"安静模式、忙碌或隐藏时静音。互动音效优先使用本地 WAV，其次使用 Windows 音效。")
+    note_row(form,"安静模式、忙碌或隐藏时静音。互动音效优先使用本地 WAV，其次使用轻柔音效，关闭轻柔音效后可用 Windows 音效。")
     heading(form,"桌面活动范围")
     switch(form,"per_display","切换屏幕时恢复上次位置和大小")
     switch(form,"avoid","鼠标在旁边的窗口停留时自动让开")
@@ -705,7 +737,7 @@ def preferences(pet, show_gallery=False):
         ("拖动与吸附","按住角色拖向左右边缘可探头，顶部中央可悬挂，底部可坐下。"),
         ("找回流萤","单击托盘图标恢复显示并关闭鼠标穿透。右键 → 位置与显示，可回到主屏幕。"),
         ("保存与备份","收藏、专注和桌面播放即时生效。其他设置需要保存。更多菜单可单独导入偏好或恢复陪伴档案。"),
-        ("流萤桌宠  ·  1.7.0","拖动后松手试试惯性，或在声音与桌面框选活动范围。联网天气默认关闭。非官方同人作品。")]:
+        ("流萤桌宠  ·  1.8.0","在记忆与提醒配置 DeepSeek，在声音与桌面试听流萤语音。联网天气默认关闭。非官方同人作品。")]:
         heading(form,title_text)
         note_row(form,description)
     from home import dashboard

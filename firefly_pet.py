@@ -126,6 +126,8 @@ class FireflyPet(QWidget):
         self.habits = Habits(self)
         self.dialogue = Dialogue(self)
         self.rhythm = Rhythm(self.started)
+        from chat import Chat
+        self.chat = Chat(self)
         self.sounds = Sounds(self)
         self.on_battery = False
         self.power_at = 0
@@ -200,6 +202,7 @@ class FireflyPet(QWidget):
             earned = b.awards()
             if earned and not silent and not self.quiet and self.options["bubbles"]:
                 self.sounds.play("badge")
+                self.sounds.voice.cue("badge",time.monotonic())
                 self.pending_awards.append("解锁成就 · "+"、".join(earned))
 
     def reset_position(self, persist=True):
@@ -225,6 +228,8 @@ class FireflyPet(QWidget):
         menu = QMenu(self)
         menu.setStyleSheet(MENU)
         fun = menu.addMenu("陪她玩")
+        fun.addAction("和流萤聊聊",self.chat.open)
+        fun.addSeparator()
         fun.addAction("摸摸头", lambda: self.interact("pet"))
         fun.addAction("喂橡木蛋糕卷", lambda: self.interact("feed"))
         fun.addSeparator()
@@ -346,6 +351,10 @@ class FireflyPet(QWidget):
         now = time.monotonic()
         self.bond.feeling, self.bond.mood_since, self.bond.until = mood, now, now+8
         if self.quiet or self.busy or self.concentrating or now < self.message_until:
+            return
+        clip = self.sounds.voice.cue(key,now)
+        if clip:
+            self.message,self.message_until = clip["subtitle"],now+clip["seconds"]+.4
             return
         line = self.dialogue.choose(key,now,False,self.options["intensity"])
         if line:
@@ -514,6 +523,8 @@ class FireflyPet(QWidget):
 
     def solid_at(self, pos):
         """Keep the translucent aura and trails out of the mouse target."""
+        if self.on_bubble(pos):
+            return True
         if not hasattr(self,"hit_map"):
             return True
         inverse, mask = self.hit_map
@@ -542,6 +553,8 @@ class FireflyPet(QWidget):
                 self.settings.remove("pendingFocus")
 
     def shutdown(self):
+        self.chat.clear()
+        self.sounds.voice.stop()
         self.settings.remove("pendingFocus")
         self.habits.save()
         self.check_awards(silent=True)
@@ -584,6 +597,7 @@ class FireflyPet(QWidget):
             self.bond.complete(self.focus_total//60)
             self.habits.completed(self.focus_total//60)
             self.sounds.play("focus")
+            self.sounds.voice.cue("focus",now)
             self.focus_notice = self.options["bubbles"]
         left = math.ceil(self.focus_paused or max(0, self.due["focus"] - now))
         if getattr(self,"_clock_state",None)==(left,bool(self.focus_paused)):
@@ -693,7 +707,9 @@ class FireflyPet(QWidget):
             if self.options["routine"]:
                 line = self.bond.greeting(time.localtime().tm_hour)
                 if line:
-                    self.message, self.message_until = self.address(line), now+6
+                    clip = self.sounds.voice.cue("wave",now)
+                    self.message = clip["subtitle"] if clip else self.address(line)
+                    self.message_until = now+6
                     return
         for key in ("water", "break"):
             due = self.due[key]
@@ -833,6 +849,8 @@ class FireflyPet(QWidget):
             self.habits.react(action,now)
             if action in ("pet","sit_pet","feed","reconcile"):
                 self.sounds.play("feed" if action=="feed" else "touch")
+        if not automatic and action in ("drag","land","transform","palm","meteor","pout"):
+            self.sounds.play(action)
         self.motion.play(action, now)
         if action=="land" and not dropping and self.motion.action=="land" and not self.options["reduce_motion"] and self.pose=="drag":
             if self.carry.impact>.66:
@@ -847,8 +865,13 @@ class FireflyPet(QWidget):
         self.next_idle = now + self.idle_delay()
         if self.bond.mood(now) != "平静" and self.options["intensity"] > 0:
             self.next_idle = min(self.next_idle, now+self.options["interval"]*.60)
-        preserve_drag_line = action=="land" and self.dragging and now<self.message_until
-        if not preserve_drag_line and (not automatic or now >= self.message_until):
+        voice = self.sounds.voice
+        clip = voice.cue(action,now) if not automatic and not self.quiet else None
+        preserve = (action=="land" and self.dragging or voice.current is not None) and now<self.message_until
+        if clip:
+            self.message = clip["subtitle"]
+            self.message_until = now+clip["seconds"]+.4
+        elif not preserve and (not automatic or now >= self.message_until):
             line = self.dialogue.choose(action, now, automatic, self.options["intensity"])
             self.message = self.address(line) if line and not self.quiet else ""
             self.message_until = now + max(3.4, len(self.message)*.08+2.2) if self.message else 0
@@ -1023,7 +1046,7 @@ class FireflyPet(QWidget):
                     else:
                         self.interact(key, automatic=True)
                     return
-        active = (m.action or self.workspace.dodge or now<self.surprise_until or now-self.entered_edge<.4 or self.ledge or now < self.message_until or self.lids or
+        active = (m.action or self.sounds.voice.current is not None or self.workspace.dodge or now<self.surprise_until or now-self.entered_edge<.4 or self.ledge or now < self.message_until or self.lids or
                   self.next_blink-now < .12 or abs(self.breeze)>.2 or
                   (target-self.gaze).manhattanLength()>.04 or now < m.heart_until)
         fps = self.options["fps"] if active else min(self.options["fps"], 6 if m.rest=="sleep" else 12)
@@ -1059,8 +1082,12 @@ class FireflyPet(QWidget):
 
     @message.setter
     def message(self, value):
+        self.bubble_box = QRectF()
         self._message = value if self.options["bubbles"] else ""
         self.spoken_at = time.monotonic()
+
+    def on_bubble(self,pos):
+        return bool(getattr(self,"_message","") and time.monotonic()<self.message_until and self.bubble_box.contains(QPointF(pos)))
 
     def draw_bubble(self, painter, now, rect):
         elapsed = max(0, now-self.spoken_at)
@@ -1100,6 +1127,7 @@ class FireflyPet(QWidget):
         if self.hanging:
             y = self.height()-height-9
         box = QRectF((self.width()-width)/2,max(5,min(y,self.height()-height-9)),width,height)
+        self.bubble_box = painter.worldTransform().mapRect(box)
         tail = QPainterPath()
         x = box.center().x()
         base, sign = (box.top(),-1) if self.hanging else (box.bottom(),1)
@@ -1274,7 +1302,16 @@ class FireflyPet(QWidget):
             painter.setPen(QPen(QColor("#b96967"),1.8))
             painter.drawArc(QRectF(x-7,y-1,14,7),20*16,140*16)
         age = now-self.spoken_at
-        if (self.message and now<self.message_until and not self.options["reduce_motion"]
+        level = self.sounds.voice.mouth()
+        if level is not None and not self.options["reduce_motion"]:
+            if level>.05:
+                painter.setOpacity(1)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#ffe6da"))
+                painter.drawEllipse(QPointF(x,y),12,6)
+                painter.setBrush(QColor("#ac5759"))
+                painter.drawEllipse(QPointF(x,y+1),5+level*2,1.6+5*level)
+        elif (self.message and now<self.message_until and not self.options["reduce_motion"]
                 and 0<=age<max(.6,len(self.message)*.11)):
             ch = self.message[min(len(self.message)-1,int(age/.11))]
             if ch not in " ，。？！……、":
@@ -1656,6 +1693,7 @@ class FireflyPet(QWidget):
             if self.carry.coast:
                 self.carry.coast = None
                 self.save_position()
+            self.bubble_press = self.on_bubble(event.position())
             self.press_pos = event.globalPosition().toPoint()
             self.press_local = event.position()
             self.window_origin = self.pos()+QPoint(self.peek_offset(),0)
@@ -1694,7 +1732,7 @@ class FireflyPet(QWidget):
                     self.trail.append((now, self.geometry().center()))
         else:
             self.setCursor(Qt.CursorShape.PointingHandCursor
-                           if self.is_head(event.position()) else Qt.CursorShape.OpenHandCursor)
+                           if self.on_bubble(event.position()) or self.is_head(event.position()) else Qt.CursorShape.OpenHandCursor)
 
     def is_head(self, position):
         rect = self.sprite_rect().translated(self.peek_offset(),0)
@@ -1708,6 +1746,8 @@ class FireflyPet(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self.press_pos is not None:
             if self.dragging:
                 self.finish_drag(event.globalPosition().toPoint())
+            elif getattr(self,"bubble_press",False):
+                self.chat.open()
             elif self.peek_side:
                 self.interact("stepout")
                 self.save_position()
@@ -1856,6 +1896,11 @@ def main():
             pet.tick()
             assert pet.hanging and pet.pose==expected and not pet.grab().isNull()
         if getattr(sys,"frozen",False):
+            from voices import CATALOG,levels
+            assert len(CATALOG)==41 and all(max(levels(i))>0 for i in CATALOG)
+            pet.chat.open()
+            assert pet.chat.window.isVisible()
+            pet.chat.window.close()
             from PySide6.QtMultimedia import QSoundEffect
             from PySide6.QtNetwork import QNetworkAccessManager
             import wave

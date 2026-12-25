@@ -176,6 +176,7 @@ def style(theme, accent=0, custom="#216b60"):
         selected=soft if night else card
     css += f"""
     QMessageBox {{background:{card};}}
+    QPlainTextEdit#conversation {{background:{card};border:1px solid {edge};border-radius:12px;padding:12px;}}
     QDialog {{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {bg},stop:1 {end});}}
     QTabWidget::pane,QScrollArea,QWidget#inner,QWidget#gallery {{border:none; background:transparent;}}
     QWidget#card,QWidget#gallery {{background:{card};border:1px solid {edge};border-radius:16px;}}

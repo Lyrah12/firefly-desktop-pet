@@ -1,0 +1,263 @@
+{
+  "0": {
+    "name": "初次见面",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/49658110a3dcaf3ae3c55dbb6df3504c_7649684728814625814.wav",
+    "seconds": 11.691,
+    "sha256": "6cf4beb478378a5dd48370e34a8ce461c39b0f49a8d0a50804b6acd06238bbdf"
+  },
+  "1": {
+    "name": "问候",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/6c6364cb5aba5b31e23f25d1c970a5bb_6242560880497123260.wav",
+    "seconds": 5.539,
+    "sha256": "1bad181c1a9308be43f02b6416f71758ac9f37b40a452af8cb191665147d15b5",
+    "subtitle": "开拓者，今天想去哪？一起走走吧。"
+  },
+  "2": {
+    "name": "道别",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/07321c05a8d8e01f3c88d020242968de_8681132877896307082.wav",
+    "seconds": 5.278,
+    "sha256": "06eedb395286ccd3dbe63aef8893e7b6094a13d9644e3a4f314a21062d94c647",
+    "subtitle": "美好的时光总是过得那么快，下次再见啦。"
+  },
+  "5": {
+    "name": "关于自己•未来",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/691a2d7ee5243c56df81fee51fe59731_5103949549902013435.wav",
+    "seconds": 16.749,
+    "sha256": "1def00fe166110ffdb1984921ba7e7eb0b0d7544213a82e8b2113217ba563dc3"
+  },
+  "6": {
+    "name": "闲谈•火萤",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/8202b36ed4e1c2161c7caabf11b3ed2c_5104414038839305345.wav",
+    "seconds": 15.481,
+    "sha256": "2b4a763c529c00c14bdc66ad3d2037d96212cd91ab989c67e0d5a17dcf9df633"
+  },
+  "7": {
+    "name": "爱好•郊游",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/71aa8e0535635a527a909c1a9e69567f_8201795249164865166.wav",
+    "seconds": 15.898,
+    "sha256": "2a06bf7901fdc53de17749d918980d073c9b09d50b84f90f9e7f68e8ec7c5dc7"
+  },
+  "8": {
+    "name": "烦恼•睡眠",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/f4f3cde25e9a17652209505f64518bd5_3830152160045582468.wav",
+    "seconds": 23.449,
+    "sha256": "fc4f392991a3ceed68ad03f64a8fc788349b4c854d3ad4547a40cc07658a93ae"
+  },
+  "9": {
+    "name": "烦恼•虫子",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/5acd7e56eea38eb7a678cf8ef87c9364_6723036069925000339.wav",
+    "seconds": 17.796,
+    "sha256": "2807599d0edf225084ae9032887134f6a013afc48cf403e2ff4eed670ca09a4b"
+  },
+  "10": {
+    "name": "分享•心愿",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/6d66038c576173a44f1280f813f63cf5_4567208044302256639.wav",
+    "seconds": 16.459,
+    "sha256": "4cfb97eb0622bdb48f36263c9e50257b11cfcd8022aa92b82a0362aa5cb97310"
+  },
+  "11": {
+    "name": "见闻•虫群",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/768dc0062854383f169b3f74b65c5ce7_5941198079792448702.wav",
+    "seconds": 18.24,
+    "sha256": "bdfd56008807eab3f228a1dc64c4391098602119a23128bb3bfbb1a2387acc34"
+  },
+  "12": {
+    "name": "关于银狼",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/deee1ffa39963878b7ad280594c80689_5070582467484186365.wav",
+    "seconds": 16.925,
+    "sha256": "415c2e4b57f37968facdda1c10dc84c4ff7720d5d0726dd8d266b4a9d68895eb"
+  },
+  "13": {
+    "name": "关于卡芙卡",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/869d677e13b47c12b1e071bea4189852_4737464150454573225.wav",
+    "seconds": 22.262,
+    "sha256": "d11cfcb75bd06b719bcf68480c5438a6709fe1d68a634077e12a29e7954286e7"
+  },
+  "14": {
+    "name": "关于刃",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/7040788ffdcf13666e65b61a777a38d7_2114760476067690816.wav",
+    "seconds": 15.574,
+    "sha256": "880779d1f81944d11bd3893a448ebd7375d7d616393b72a1b38b03aa89099e8e"
+  },
+  "15": {
+    "name": "关于黄泉",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/a8165ecfc3b1a6048c04e2ac1fc350d8_8671670668359385912.wav",
+    "seconds": 14.537,
+    "sha256": "173d656514572988fefc4ae19173d3d778abda829043570b4a92feb88a91edce"
+  },
+  "16": {
+    "name": "关于黑天鹅",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/22751d649786ef7c334c47b634fed2ca_8184522967998635093.wav",
+    "seconds": 14.179,
+    "sha256": "2c49f01e00b6efe6c3f8378b2acd7eda68e239c04b39a222799c4ac61265b7a3"
+  },
+  "17": {
+    "name": "关于加拉赫",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/753ad17987579db57198fdf125471759_9206291879268043330.wav",
+    "seconds": 22.31,
+    "sha256": "713ae4a3d915a8a2d651664a9db7f9205906d0703d5296f2650ae09920390bb9"
+  },
+  "18": {
+    "name": "关于知更鸟",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/6ad8094a6f1e0cb62a4f3e8394331c09_8093041691864534671.wav",
+    "seconds": 14.874,
+    "sha256": "71e0229159c0763e6cd548db0d7057d0ee2c7b000263175c4e63e793711adb13"
+  },
+  "19": {
+    "name": "关于翡翠",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/29e7182efe2171653cc10bbe751ed10e_9136527579806988474.wav",
+    "seconds": 14.051,
+    "sha256": "fa8d2958dffdb500c3a5b0623e3451b51602ac5b51a0451b663f782a816b6c8d"
+  },
+  "20": {
+    "name": "关于大丽花",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2026/05/03/75216984/916cd48e84d55bac9f728a052068d215_3744553305538556264.wav",
+    "seconds": 13.83,
+    "sha256": "058f16a06566807a4ca4d3b77d67113bc155d4014d8e0e1e6dc6c7b5a811b108"
+  },
+  "21": {
+    "name": "关于银狼LV.999",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2026/05/03/75216984/d49277bee875d27726e4885328d5a81f_6676631551858301094.wav",
+    "seconds": 15.39,
+    "sha256": "419030e3c26a601e65eaeff7cc8ef7f1736a43e02fd9f9c295da64464f644e3f"
+  },
+  "22": {
+    "name": "星魂激活",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/cdecdd0ca9e3befa3dd36808936e4a5e_4067524381128579330.wav",
+    "seconds": 4.401,
+    "sha256": "d8d781b74593c044509750eac03a6293a79473e3da03d6a0ebfd5dd8ba3806ff",
+    "subtitle": "薄如蝉翼的生命，也有璀璨燃烧的可能。"
+  },
+  "23": {
+    "name": "角色晋阶",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/24f79eb784332a293d6160a38a358657_7116808458691855116.wav",
+    "seconds": 2.74,
+    "sha256": "dc9e8ceb8310ea1a558d4a3f9ec055771c5762d23af09230c71fd1ce4595a588",
+    "subtitle": "离终点，应该不远了。"
+  },
+  "24": {
+    "name": "角色满级",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/5226f4fdf6925466d8b71c852c6625c0_1761654465997497233.wav",
+    "seconds": 3.85,
+    "sha256": "fab267e68836ef3a63ac4422622e203da4ec0290827a95ffb86d819c30dfc11f",
+    "subtitle": "也许最后，我也能拥有自己的梦……"
+  },
+  "25": {
+    "name": "行迹激活",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/a50ad786d590fa6fe4fb10023fc5dc56_1752270819934552416.wav",
+    "seconds": 4.826,
+    "sha256": "6c11ca159d2748a838d00b35b003d464b838693e335c1cf696e13536b633eac6",
+    "subtitle": "一步一步，总会实现梦想的，对吧？"
+  },
+  "26": {
+    "name": "队伍编成•开拓者",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/b45ea6169ca1fefb130a749e3f41005c_3861440973629416939.wav",
+    "seconds": 3.46,
+    "sha256": "62f7da8a2acd11fff1284aa82842b34a192ec1636b63807a93a5423427922fac",
+    "subtitle": "开拓者，不用紧张…就像之前那样配合吧。"
+  },
+  "27": {
+    "name": "队伍编成•银狼",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/f15e7ada8cafba058289334ae9282af5_4686574368831457382.wav",
+    "seconds": 4.493,
+    "sha256": "f5d886752c8b9c315a5554ac330d67395802eea1866d2af2168aad010852bb5f"
+  },
+  "28": {
+    "name": "队伍编成•刃",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/29fb0c13655a390fdb550c9763ff2db2_6241903444038952761.wav",
+    "seconds": 4.018,
+    "sha256": "37995abe7d299e4edc41488628332fe1d550f994b97d355907741c4a0324a2ff"
+  },
+  "29": {
+    "name": "队伍编成•卡芙卡",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/2fbf73d84d0c7f93206e8e8f3c4c6c44_6489845387389162533.wav",
+    "seconds": 5.765,
+    "sha256": "f8c3995db109c55939dd5593896a421660860364a9448de2dd038ead0b09b72e"
+  },
+  "30": {
+    "name": "队伍编成•黄泉",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/4524dd26373ed2b49766fb89feed15b8_245547023905687309.wav",
+    "seconds": 4.358,
+    "sha256": "d30c2374b7cce7a08446c1656e5ee44a475165e37de8f594b06c269c16646855"
+  },
+  "31": {
+    "name": "队伍编成•翡翠",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/2472ce4ec5f85f3db7e11e340a170fd5_3172495053114382631.wav",
+    "seconds": 3.624,
+    "sha256": "0cdbb9e2d09dd43c91c3163859f3fc1697b6f60540f988da73f246fb51a1983b"
+  },
+  "32": {
+    "name": "队伍编成•知更鸟",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/e76c5face54bf33a35c1ff9fcebe9dc2_2140364671025117098.wav",
+    "seconds": 4.234,
+    "sha256": "3e37bc98c9ae534ced163ce3026d3b93f4dbe698d3163bd4a27b5be6bf842756"
+  },
+  "33": {
+    "name": "队伍编成•大丽花",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2026/05/03/75216984/21245e9ac199f1eee747a0789388364c_5458722383239949131.wav",
+    "seconds": 3.51,
+    "sha256": "36313d04f03a84bdef60d751e318dcb2db693f88ac93ac9ab966e2e5226bead5"
+  },
+  "34": {
+    "name": "队伍编成•银狼LV.999",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2026/05/03/75216984/c8c5c7a6246a3b0d223ea4e4a39632f2_1351723530779622392.wav",
+    "seconds": 6.791,
+    "sha256": "068b4f33e15a07698cfa5d6f8488de8d5ca751d3be9c715232b4cdc781bbcd74"
+  },
+  "62": {
+    "name": "战斗胜利",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/c968e4b518abc6d57fb3ecd4409d7941_1205297921504132018.wav",
+    "seconds": 2.888,
+    "sha256": "5aae705c9f15458ad09aff8734b7b94cb404c35759d397e2c0e30f2bab5fdf12",
+    "subtitle": "每一场胜利，都来之不易。"
+  },
+  "63": {
+    "name": "开启战利品•一",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/fd5d4d47b47df1a09a438759d88e0237_7286521265578969839.wav",
+    "seconds": 3.891,
+    "sha256": "fc9c3fa8240a9940d1fbfbfef841664a6451ba30c16d97a267464f90e1ab20b1",
+    "subtitle": "没有危险…要时刻做好准备。"
+  },
+  "64": {
+    "name": "开启战利品•二",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/002f5aec90dfc2bde1c6e648faa09a29_4024512744143833656.wav",
+    "seconds": 3.379,
+    "sha256": "ddc6dddde531f5d21d1d00520a02946fa49b1393516957c0e704e57320b9e6ce",
+    "subtitle": "检查完毕，没有遗漏。"
+  },
+  "65": {
+    "name": "开启贵重战利品",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/edc283c74a1766b2f2a1d5bb2bca78e3_1080026560087608837.wav",
+    "seconds": 2.699,
+    "sha256": "d77ca3c69fd03a3bef4b1ad00f2d37ba54826fa8a40f323eac633a4b7770c4aa",
+    "subtitle": "充沛的补给…难得。"
+  },
+  "66": {
+    "name": "解谜成功•一",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/343ddb5a6735ceecd36cbf1c6440938b_3699713421927184031.wav",
+    "seconds": 1.505,
+    "sha256": "2d75ea0b7f9c287a19f26ff5a1b01df6b2c09af7981a181ac5d48fd8150fca59",
+    "subtitle": "机关已解除。"
+  },
+  "67": {
+    "name": "解谜成功•二",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/1e3891e48c7172497c6cd4bee937da5d_8513573676783485129.wav",
+    "seconds": 3.052,
+    "sha256": "8ee25b5838fbf9ac8999a6ad77ff2ec6f0aa387ff20f221b63a69881a9c7b482",
+    "subtitle": "厉害…十分准确的判断。"
+  },
+  "68": {
+    "name": "发现敌方目标",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/04e8dd9272e8ce426cfe4155a0fbdf88_9073109274818816912.wav",
+    "seconds": 2.693,
+    "sha256": "7c81ae7ea404b3ef0c3d94c77fc78bddd5bee764877d1cdf548f8d09f47375f3",
+    "subtitle": "前方危险，务必小心。"
+  },
+  "69": {
+    "name": "返回城镇",
+    "url": "https://act-upload.mihoyo.com/sr-wiki/2025/06/03/160045374/f651ec3817aabfe8a6b1c9e333f5e979_3570489538270501384.wav",
+    "seconds": 4.239,
+    "sha256": "510ff112e45b0e103f86fe3afef03137d596577ef94656ad8093702d7a7ccd93",
+    "subtitle": "让我多待会儿吧，用这副身体……"
+  }
+}

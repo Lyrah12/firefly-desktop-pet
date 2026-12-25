@@ -46,6 +46,11 @@ if __name__ == "__main__":
     command = [sys.executable, "-m", "PyInstaller", "--onefile", "--windowed", "--noconfirm",
                "--name", name, "--icon", str(icon), "--specpath", "build",
                "--add-data", f"{icon.resolve()}:assets", "--log-level", "WARN", "--noupx"]
+    from voices import CATALOG,FOLDER,levels
+    command.extend(["--add-data",f"{FOLDER.parent/'voices.json'}:assets"])
+    for index in CATALOG:
+        levels(index)
+        command.extend(["--add-data",f"{FOLDER/str(index)}.wav:assets/voices"])
     from soundscape import ambience_file
     for kind in (1,2):
         path=ambience_file(Path("build").resolve(),kind)

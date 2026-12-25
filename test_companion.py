@@ -125,10 +125,10 @@ class CompanionTests(unittest.TestCase):
         p.quiet = True
         reply = p.update_manager.get.return_value
         reply.error.return_value = QNetworkReply.NetworkError.NoError
-        reply.readAll.return_value = b'{"tag_name":"v1.8.0"}'
+        reply.readAll.return_value = b'{"tag_name":"v9.9.9"}'
         releases.check(p)
         reply.finished.connect.call_args.args[0]()
-        self.assertEqual(p.latest_version,"v1.8.0")
+        self.assertEqual(p.latest_version,"v9.9.9")
         self.assertIsNone(p.update_reply)
         releases.check(p)
         p.update_manager.get.assert_called_once()
@@ -651,6 +651,110 @@ class CompanionTests(unittest.TestCase):
         self.assertTrue(p.efficient())
         p.options["battery_saver"]=False
         self.assertFalse(p.efficient())
+
+    @unittest.skipUnless(sys.platform=="win32","Windows DPAPI")
+    def test_protected_api_configuration(self):
+        import archive,chat,json,secrets
+        from PySide6.QtWidgets import QLabel
+        from unittest.mock import Mock
+        p = self.pet
+        p.chat.network = Mock()
+        sample = "sk-"+secrets.token_hex(16)
+        def fill():
+            d = self.app.activeModalWidget()
+            e = d.findChild(QLineEdit)
+            self.assertEqual(e.echoMode(),QLineEdit.EchoMode.Password)
+            e.setText(sample)
+            d.findChild(QComboBox).setCurrentIndex(1)
+            next(b for b in d.findChildren(QPushButton) if b.text()=="测试连接").click()
+            reply = p.chat.network.get.return_value
+            reply.attribute.return_value = 200
+            reply.bytesAvailable.return_value = 50
+            reply.readAll.return_value = json.dumps({"data":[{"id":chat.MODELS[1]}]}).encode()
+            reply.finished.connect.call_args.args[0]()
+            self.assertTrue(any("连接成功" in lbl.text() for lbl in d.findChildren(QLabel)))
+            next(b for b in d.findChildren(QPushButton) if b.text()=="保存对话配置").click()
+        QTimer.singleShot(70,fill)
+        self.assertTrue(chat.configure(p,p))
+        self.assertEqual(chat.credential(p.settings),sample)
+        self.assertEqual(p.chat.model(),chat.MODELS[1])
+        self.assertNotIn(sample,p.settings.value(chat.SECRET))
+        self.assertNotIn(chat.SECRET,archive.collect(p))
+        self.assertNotIn(sample,json.dumps(p.options))
+        chat.store_key(p.settings,"")
+        self.assertEqual(chat.credential(p.settings),"")
+
+    def test_chat_and_bubble(self):
+        from unittest.mock import Mock
+        from PySide6.QtNetwork import QNetworkReply,QNetworkRequest
+        import chat,json
+        p = self.pet
+        p.message = "聊聊吗？"
+        p.message_until = time.monotonic()+5
+        p.grab()
+        pos = p.bubble_box.center().toPoint()
+        self.assertTrue(p.solid_at(pos))
+        QTest.mouseClick(p,Qt.MouseButton.LeftButton,pos=pos)
+        c = p.chat
+        self.assertTrue(c.window.isVisible())
+        c.network = Mock()
+        c.entry.setText("sk-"+"x"*24)
+        c.send()
+        c.network.post.assert_not_called()
+        with patch("chat.credential",return_value="test-only"):
+            for i in range(8):
+                c.entry.setText("第%d轮"%i)
+                c.send()
+                request,body = c.network.post.call_args.args
+                self.assertEqual(request.url().toString(),chat.ENDPOINT)
+                self.assertEqual(request.attribute(QNetworkRequest.Attribute.RedirectPolicyAttribute),
+                                 QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
+                self.assertNotIn(b"test-only",body)
+                self.assertLessEqual(len(json.loads(body)["messages"]),14)
+                reply = c.reply
+                reply.attribute.return_value = 200
+                reply.error.return_value = QNetworkReply.NetworkError.NoError
+                reply.bytesAvailable.return_value = 50
+                reply.readAll.return_value = json.dumps({"choices":[{"message":{"content":"一起去看星星！"}}]}).encode()
+                reply.finished.connect.call_args.args[0]()
+            self.assertEqual(len(c.history),12)
+            self.assertEqual(p.message,"一起去看星星！")
+            c.entry.setText("重试")
+            c.send()
+            c.reply.attribute.return_value = 401
+            c.reply.finished.connect.call_args.args[0]()
+            self.assertIn("密钥",c.status.text())
+            self.assertEqual(c.entry.text(),"重试")
+            c.send()
+            c.window.close()
+            self.assertIsNone(c.reply)
+            c.clear()
+            self.assertFalse(c.history)
+            self.assertFalse(c.log.toPlainText())
+
+    def test_voice_allowlist(self):
+        from voices import CATALOG,FOLDER,CUES,levels
+        from soundscape import NOTES,tone
+        from pathlib import Path
+        import wave
+        self.assertEqual(set(CATALOG),{0,1,2,*range(5,35),*range(62,70)})
+        for ids in CUES.values():
+            self.assertTrue(all(CATALOG[i]["subtitle"] for i in ids))
+        for i in CATALOG:
+            if (FOLDER/f"{i}.wav").is_file():
+                self.assertGreater(max(levels(i)),.1)
+        p=self.pet
+        for key in NOTES:
+            with wave.open(str(tone(Path(p.profile.path()),key))) as stream:
+                self.assertGreater(stream.getnframes(),1000)
+        v=p.sounds.voice
+        p.options.update(voice=True,audio=True)
+        with patch.object(v.sounds,"enabled",return_value=True),patch.object(v,"play",return_value=True):
+            self.assertIsNotNone(v.cue("wave",10))
+            self.assertIsNone(v.cue("feed",11))
+            self.assertIsNotNone(v.cue("feed",100))
+            p.options["voice"]=False
+            self.assertIsNone(v.cue("wave",200))
 
     def test_local_sound_buffers(self):
         from soundscape import ambience_file
