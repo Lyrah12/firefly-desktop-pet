@@ -157,6 +157,39 @@ class CompanionTests(unittest.TestCase):
         p.tick()
         self.assertEqual(p.peek_offset(),0)
 
+    def test_original_eyebrows(self):
+        from PySide6.QtGui import QPainter, QPixmap
+        from PySide6.QtCore import QRectF
+        import suspension
+        p=self.pet
+        p.lids=0
+        now=time.monotonic()
+        p.bond.mood_since,p.bond.until=now-1,now+5
+        for mood in ("好奇","闹别扭"):
+            p.bond.feeling=mood
+            for pose in ("stand","perch","kick_r"):
+                sprite=p.frames[pose][0]
+                result=sprite.copy()
+                painter=QPainter(result)
+                p.expression(painter,QRectF(result.rect()),now,pose,0,None)
+                painter.end()
+                # These moods must leave the painted face intact when eyes are open.
+                self.assertEqual(result.toImage(),sprite.toImage(),(pose,mood))
+        # Draw only the waist accessories and check both brow areas in sprite space.
+        blank=QPixmap(340,505)
+        blank.fill(Qt.GlobalColor.transparent)
+        layer=QPixmap(600,700)
+        layer.fill(Qt.GlobalColor.transparent)
+        painter=QPainter(layer)
+        inverse=suspension.waist(painter,blank,480,600,700,2,1,True,False)
+        painter.end()
+        transform=inverse.inverted()[0]
+        image=layer.toImage()
+        for box in (QRect(122,148,22,18),QRect(206,115,26,8)):
+            for x in range(box.left(),box.right()+1):
+                for y in range(box.top(),box.bottom()+1):
+                    self.assertEqual(image.pixelColor(transform.map(QPoint(x,y))).alpha(),0)
+
     def test_waist_hanging(self):
         p=self.pet
         area=p.screen().availableGeometry()

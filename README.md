@@ -4,7 +4,7 @@
 
 ![流萤挥手、拍照、转身和进食的动作预览](docs/screenshots/gestures-preview.png)
 
-## 1.6.1 顶部悬挂
+## 1.6.2 顶部悬挂
 
 把流萤拖到屏幕顶部中央松手。默认是左侧的「双手抓环」，右侧的「腰绳悬挂」会露出无奈的表情，随着绳子轻轻摆动。单击即可落地，也可以直接拖走。
 
@@ -42,7 +42,7 @@
 
 ## 第一次启动
 
-**已有单文件版 `Firefly.exe` 或 `Firefly-1.6.1.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
+**已有单文件版 `Firefly.exe` 或 `Firefly-1.6.2.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
 
 **从 GitHub 下载的源码不包含 EXE**。按下面三步运行，安装依赖需要联网，天气查询可选。
 
@@ -149,7 +149,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m unittest -v test_companion
 ```
 
-如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.6.1.exe`。
+如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.6.2.exe`。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3

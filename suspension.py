@@ -59,7 +59,7 @@ def waist(p, frame, size, width, height, seconds, strength, reduced, preview):
     p.setPen(QPen(QColor("#fff4b9"),2))
     p.drawLine(147,255,151,255)
 
-    # A flat little mouth and worried brows reinforce the half-lidded expression.
+    # Keep the brows painted on the sprite. Only change the mouth and add a sweat drop.
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor("#ffe4d7"))
     p.drawEllipse(QPointF(201,188),9,6)
@@ -68,9 +68,6 @@ def waist(p, frame, size, width, height, seconds, strength, reduced, preview):
     mouth=QPainterPath(QPointF(191,192))
     mouth.quadTo(198,184,211,184)
     p.drawPath(mouth)
-    p.setPen(QPen(QColor("#895957"),3,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
-    p.drawLine(125,163,140,151)
-    p.drawLine(210,119,229,118)
     p.save()
     p.translate(265,92)
     p.rotate(-tilt)

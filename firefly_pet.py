@@ -1188,12 +1188,6 @@ class FireflyPet(QWidget):
                 x,y = mouth
                 painter.setBrush(QColor("#c57870"))
                 painter.drawEllipse(QPointF(x,y+1),6,2.4+math.sin(now*5))
-        if mood in ("好奇","闹别扭"):
-            painter.setPen(QPen(QColor(115,70,65,150),1.8))
-            for i,(x,y,w,h) in enumerate(regions):
-                center = x+w*.52
-                slope = (1 if i==0 else -1)*(3 if mood=="闹别扭" else -1.5)
-                painter.drawLine(QPointF(center-8,y+2-slope),QPointF(center+8,y+2+slope))
         painter.restore()
 
     def draw_ground(self, painter, rect, pose, dy):
