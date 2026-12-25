@@ -10,25 +10,26 @@ TEAL = "#235b61"
 CREAM = "#fff6db"
 
 
-def face_layer(original,standing,mood):
-    """Piecewise stretch of the same eye, with feathered edges at the hairline."""
+BROW_LIFT = {"好奇":(-5,1),"闹别扭":(3,3),"无聊":(2,-1)}
+
+
+def brow_layer(original,standing,mood):
+    """Move only the brow strip. Blinks own the eyelids and iris shape."""
     from PySide6.QtGui import QPixmap,QLinearGradient,QPainter
     layer = QPixmap(original.size())
     layer.fill(Qt.GlobalColor.transparent)
     out = QPainter(layer)
-    closure = {"困倦":.38,"无聊":.27,"满足":.54,"闹别扭":.18}.get(mood,0)
-    lift = {"好奇":(-5,1),"闹别扭":(3,3),"无聊":(2,-1)}.get(mood,(0,0))
-    boxes = ((142,226,125,157,211,227),(230,299,105,137,186,204)) if standing else (
-             (108,171,94,118,153,166),(179,234,94,118,153,166))
-    for i,(x,end,y,top,bottom,base) in enumerate(boxes):
-        w,h = end-x,base-y
+    lift = BROW_LIFT[mood]
+    boxes = ((142,226,125,157),(230,299,105,137)) if standing else (
+             (108,171,94,118),(179,234,94,118))
+    for i,(x,end,y,top) in enumerate(boxes):
+        w,h = end-x,top-y
         patch = QPixmap(w,h)
         patch.fill(Qt.GlobalColor.transparent)
         p = QPainter(patch)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        shrink = (bottom-top)*closure
-        src = [y,top-12,top,bottom,base]
-        dst = [y,top-12+lift[i],top+shrink*.72,bottom-shrink*.28,base]
+        src = [y,top-12,top]
+        dst = [y,top-12+lift[i],top]
         for a,b,c,d in zip(src,src[1:],dst,dst[1:]):
             p.drawPixmap(QRectF(0,c-y,w,d-c),original,QRectF(x,a,w,b-a))
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)

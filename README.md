@@ -4,6 +4,10 @@
 
 ![流萤挥手、拍照、转身和进食的动作预览](docs/screenshots/gestures-preview.png)
 
+## 1.9.1 表情修复
+
+修复站立、坐在边缘和晃腿时眼睛长时间被压扁的问题。情绪变化保留眉毛、脸红和嘴型效果，眨眼和单眼眨眼仍按原有节奏播放。
+
 ## 1.9.0 个性化语音与聊天记忆
 
 **语音管理**
@@ -92,7 +96,7 @@
 
 ## 第一次启动
 
-**已有单文件版 `Firefly.exe` 或 `Firefly-1.9.0.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
+**已有单文件版 `Firefly.exe` 或 `Firefly-1.9.1.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
 
 **从 GitHub 下载的源码不包含 EXE**。按下面三步运行，安装依赖需要联网，天气查询和版本检查可选。
 
@@ -199,14 +203,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m unittest -v test_companion
 ```
 
-如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.9.0.exe`。
+如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.9.1.exe`。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3
 .\.venv\Scripts\python.exe package_app.py
 ```
 
-安装版使用 Inno Setup 6.7.4 编译。运行 `package_app.py --iscc "编译器所在目录\ISCC.exe"` 可同时生成版本化单文件和 `dist\Firefly-1.9.0-Setup.exe`。安装程序默认仅安装到当前用户目录，并添加开始菜单快捷方式。升级前请从托盘退出旧版。
+安装版使用 Inno Setup 6.7.4 编译。运行 `package_app.py --iscc "编译器所在目录\ISCC.exe"` 可同时生成版本化单文件和 `dist\Firefly-1.9.1-Setup.exe`。安装程序默认仅安装到当前用户目录，并添加开始菜单快捷方式。升级前请从托盘退出旧版。
 
 加速测试可执行 `.\.venv\Scripts\python.exe stress_companion.py --cycles 100 --simulate-day`。每步模拟一秒，按分钟抽样渲染，检查跨日归档、专注结算、动作和资源缓存。这不代表连续运行了 24 小时。
 

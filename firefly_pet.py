@@ -1269,12 +1269,12 @@ class FireflyPet(QWidget):
             area = QRectF(0,0,315,340)
             cheeks, mouth = [(138,154),(209,153)], (174,162)
         strength = min(smooth((now-self.bond.mood_since)/.45),smooth((self.bond.until-now)/2.4))
-        if not self.options["reduce_motion"] and not wink and pose!="blink" and mood in ("困倦","无聊","满足","闹别扭","好奇"):
+        if not self.options["reduce_motion"] and not wink and pose!="blink" and mood in details.BROW_LIFT:
             if not hasattr(self,"face_cache"):
                 self.face_cache = {}
             cache_key = (pose,mood)
             if cache_key not in self.face_cache:
-                self.face_cache[cache_key] = details.face_layer(self.frames[pose][0],standing,mood)
+                self.face_cache[cache_key] = details.brow_layer(self.frames[pose][0],standing,mood)
             painter.setOpacity(strength)
             painter.drawPixmap(0,0,self.face_cache[cache_key])
             painter.setOpacity(1)

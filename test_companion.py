@@ -287,6 +287,39 @@ class CompanionTests(unittest.TestCase):
         p.tick()
         self.assertEqual(p.peek_offset(),0)
 
+    def test_mood_keeps_open_eye_shape(self):
+        from PySide6.QtGui import QPainter
+        from PySide6.QtCore import QRectF
+        p = self.pet
+        p.options["reduce_motion"] = False
+        start = p.bond.mood_since = time.monotonic()
+        p.bond.until = start+60
+        def render(pose,elapsed):
+            result = p.frames[pose][0].copy()
+            painter = QPainter(result)
+            try:
+                p.expression(painter,QRectF(result.rect()),start+elapsed,pose,0,None)
+            finally:
+                painter.end()
+            return result.toImage()
+
+        for pose in ("stand","perch","kick_r"):
+            # Keep these samples inside both irises, away from cheek and brow layers.
+            eyes = ((QRect(173,174,22,16),QRect(252,154,20,16)) if pose=="stand" else
+                    (QRect(131,127,20,15),QRect(192,127,20,15)))
+            original = p.frames[pose][0].toImage()
+            for mood in ("满足","困倦","无聊","闹别扭","好奇"):
+                p.bond.feeling = mood
+                p.lids = 0.
+                for elapsed in (1,12,30,55):
+                    image = render(pose,elapsed)
+                    for eye in eyes:
+                        self.assertEqual(image.copy(eye),original.copy(eye),(pose,mood,elapsed))
+            p.lids = 1.
+            closed = render(pose,10)
+            for eye in eyes:
+                self.assertNotEqual(closed.copy(eye),original.copy(eye))
+
     def test_original_eyebrows(self):
         from PySide6.QtGui import QPainter, QPixmap
         from PySide6.QtCore import QRectF
