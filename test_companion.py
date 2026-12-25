@@ -752,9 +752,40 @@ class CompanionTests(unittest.TestCase):
         with patch.object(v.sounds,"enabled",return_value=True),patch.object(v,"play",return_value=True):
             self.assertIsNotNone(v.cue("wave",10))
             self.assertIsNone(v.cue("feed",11))
-            self.assertIsNotNone(v.cue("feed",100))
+            for event in ("feed","pet","flick","share","photo","peek","chase","stepout","reconcile"):
+                self.assertIsNone(v.cue(event,100))
+            self.assertIsNotNone(v.cue("wish",100))
             p.options["voice"]=False
             self.assertIsNone(v.cue("wave",200))
+
+    def test_voice_menu_and_context(self):
+        from voices import CATALOG,AUTOMATIC
+        p = self.pet
+        self.assertEqual(AUTOMATIC,{1,2,24,25})
+        self.assertIn(p.voice_menu.menuAction(),p.menu.actions())
+        menu = p.voice_menu
+        clips = [item for group in menu.actions() if group.menu() for item in group.menu().actions()]
+        self.assertCountEqual([item.data() for item in clips],CATALOG.keys())
+        v = p.sounds.voice
+        p.options.update(audio=False,voice=False,voice_volume=36)
+        with patch.object(v,"play",return_value=True) as play:
+            for item in clips:
+                self.assertEqual("★" in item.text(),item.data() in AUTOMATIC)
+                item.trigger()
+                play.assert_called_with(item.data(),36,True)
+            self.assertEqual(play.call_count,len(CATALOG))
+            self.assertIsNone(p.motion.action)
+            p.quiet = True
+            menu.aboutToShow.emit()
+            self.assertFalse(any(a.isEnabled() for a in menu.actions() if a.menu()))
+            self.assertFalse(v.audition(1,36))
+            self.assertEqual(play.call_count,len(CATALOG))
+        v.current = 1
+        menu.aboutToShow.emit()
+        stop = next(a for a in menu.actions() if a.text()=="停止播放")
+        self.assertTrue(stop.isEnabled())
+        stop.trigger()
+        self.assertIsNone(v.current)
 
     def test_local_sound_buffers(self):
         from soundscape import ambience_file
@@ -1057,7 +1088,7 @@ app.exec()
         self.assertEqual(p.options["fps"],31)
         self.assertEqual(len(NAMES),47)
         self.assertFalse({"toy","cuddle"} & p.frames.keys())
-        self.assertLessEqual(sum(not a.isSeparator() for a in p.menu.actions()),9)
+        self.assertLessEqual(sum(not a.isSeparator() and a.menu()!=p.voice_menu for a in p.menu.actions()),9)
 
     def test_refresh_and_visibility(self):
         p = self.pet

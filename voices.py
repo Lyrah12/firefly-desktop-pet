@@ -11,11 +11,60 @@ from PySide6.QtCore import QObject, QUrl, Signal
 ASSETS = Path(__file__).parent/"assets"
 FOLDER = ASSETS/"voices"
 CATALOG = {int(k):v for k,v in json.loads((ASSETS/"voices.json").read_text(encoding="utf8")).items()}
-CUES = {"wave":(1,), "wake":(1,), "sleep":(2,), "feed":(65,), "share":(65,),
-        "pet":(69,26), "sit_pet":(69,), "reconcile":(26,), "wish":(24,25),
-        "palm":(22,), "stars":(22,24), "meteor":(24,), "glow":(22,),
-        "chase":(62,67), "photo":(64,), "peek":(63,), "stepout":(66,),
-        "flick":(68,), "focus":(62,67,25), "badge":(67,25)}
+# Only these lines make sense without a battle, a mission or a squad.
+CUES = {"wave":(1,), "wake":(1,), "sleep":(2,), "wish":(24,25),
+        "stars":(24,), "meteor":(24,), "focus":(25,), "badge":(25,)}
+AUTOMATIC = frozenset(i for clips in CUES.values() for i in clips)
+GROUPS = (
+    ("问候与日常", (0,1,2,5,6,7,8,9,10)),
+    ("人物与见闻", tuple(range(11,22))),
+    ("成长与心愿", (22,23,24,25)),
+    ("队伍编成", tuple(range(26,35))),
+    ("战斗与探索", tuple(range(62,70))),
+)
+
+
+def add_voice_menu(menu,pet):
+    """The desktop and tray share this menu. Manual playback never starts an action."""
+    library = menu.addMenu("流萤语音")
+    voice = pet.sounds.voice
+    status = library.addAction("")
+    status.setEnabled(False)
+    pick = library.addAction("随机听一句日常")
+    stop = library.addAction("停止播放")
+    stop.triggered.connect(lambda:voice.stop("已停止"))
+    library.addSeparator()
+    sections = []
+    def play(index):
+        voice.audition(index,pet.options["voice_volume"])
+    def random_daily():
+        choices = [i for i in GROUPS[0][1] if i!=voice.last_manual]
+        play(random.choice(choices))
+    pick.triggered.connect(random_daily)
+    for label,indices in GROUPS:
+        section = library.addMenu(f"{label}  ·  {len(indices)}")
+        sections.append(section)
+        for index in indices:
+            clip = CATALOG[index]
+            name = clip["name"].removeprefix("队伍编成•")
+            flag = "  ★" if index in AUTOMATIC else ""
+            item = section.addAction(f'{name}{flag}\t{clip["seconds"]:.1f} 秒')
+            item.setData(index)
+            item.triggered.connect(lambda checked=False,i=index:play(i))
+
+    def refresh():
+        reason = voice.blocked(pet.options["voice_volume"])
+        if not FOLDER.exists():
+            reason = "缺少语音包，请先运行 voices.py"
+        playing = voice.current
+        status.setText(reason or ("正在播放 · "+CATALOG[playing]["name"] if playing is not None
+                                  else "★ 可随互动播放，其余仅点播"))
+        stop.setEnabled(playing is not None)
+        for item in (pick,*sections):
+            item.setEnabled(not reason)
+    library.aboutToShow.connect(refresh)
+    voice.status.connect(lambda *_:refresh() if library.isVisible() else None)
+    return library
 
 
 @lru_cache(maxsize=48)
@@ -41,7 +90,7 @@ class Voice(QObject):
         super().__init__(sounds)
         self.sounds = sounds
         self.player = None
-        self.last = None
+        self.last = self.last_manual = None
         self.cooldown = 0
         self.current = None
         self.preview = False
@@ -88,6 +137,26 @@ class Voice(QObject):
         self.status.emit("正在播放 · "+CATALOG[index]["name"])
         return True
 
+    def blocked(self,volume):
+        p = self.sounds.pet
+        if not p.isVisible():
+            return "请先显示桌宠"
+        if p.quiet or p.busy:
+            return "请先退出安静或忙碌状态"
+        if not volume:
+            return "请先调高语音音量"
+        return ""
+
+    def audition(self,index,volume):
+        reason = self.blocked(volume)
+        if reason:
+            self.status.emit(reason)
+            return False
+        if self.play(index,volume,True):
+            self.last_manual = index
+            return True
+        return False
+
     def cue(self,event,now):
         p = self.sounds.pet
         if (event not in CUES or not self.sounds.enabled() or not p.options["voice"]
@@ -129,7 +198,8 @@ def controls(pet,dialog,form,boxes,note):
     selector.setMinimumContentsLength(10)
     selector.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
     for i,row in CATALOG.items():
-        selector.addItem(f'{row["name"]}  ·  {row["seconds"]:.1f} 秒',i)
+        mode = "互动" if i in AUTOMATIC else "仅点播"
+        selector.addItem(f'{row["name"]}  ·  {row["seconds"]:.1f} 秒  ·  {mode}',i)
     selector.setCurrentIndex(1)
     form.addRow("流萤语音库",selector)
     row = QHBoxLayout()
@@ -141,12 +211,7 @@ def controls(pet,dialog,form,boxes,note):
     voice = pet.sounds.voice
     voice.status.connect(message.setText)
     def preview():
-        if pet.quiet or pet.busy or not pet.isVisible():
-            message.setText("请先显示桌宠并退出安静或忙碌状态。")
-        elif not boxes["voice_volume"].value():
-            message.setText("请先调高语音音量。")
-        else:
-            voice.play(selector.currentData(),boxes["voice_volume"].value(),True)
+        voice.audition(selector.currentData(),boxes["voice_volume"].value())
     play.clicked.connect(preview)
     stop.clicked.connect(lambda:voice.stop("已停止"))
     dialog.finished.connect(lambda *_:voice.stop() if voice.preview else None)

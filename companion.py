@@ -696,7 +696,7 @@ def preferences(pet, show_gallery=False):
     slider_row(form,"voice_gap","语音间隔",0,180,pet.options["voice_gap"]," 秒")
     from voices import controls as voice_controls
     voice_controls(pet,dialog,form,boxes,note_row)
-    note_row(form,"自动播放需同时开启声音和互动语音。仅匹配已有录音，智能对话以文字回复。来源为米游社「开拓者笔记」流萤图鉴。")
+    note_row(form,"右键「流萤语音」可分类点播全部录音。自动播放需同时开启声音和互动语音，仅匹配问候、道别、心愿和鼓励。来源为米游社「开拓者笔记」流萤图鉴。")
     heading(form,"环境声")
     combo(form,"ambience","环境声",["关闭","星光轻鸣","白噪声"])
     slider_row(form,"ambient_volume","环境音量",0,100,pet.options["ambient_volume"],"%")
@@ -737,7 +737,7 @@ def preferences(pet, show_gallery=False):
         ("拖动与吸附","按住角色拖向左右边缘可探头，顶部中央可悬挂，底部可坐下。"),
         ("找回流萤","单击托盘图标恢复显示并关闭鼠标穿透。右键 → 位置与显示，可回到主屏幕。"),
         ("保存与备份","收藏、专注和桌面播放即时生效。其他设置需要保存。更多菜单可单独导入偏好或恢复陪伴档案。"),
-        ("流萤桌宠  ·  1.8.0","在记忆与提醒配置 DeepSeek，在声音与桌面试听流萤语音。联网天气默认关闭。非官方同人作品。")]:
+        ("流萤桌宠  ·  1.8.1","在记忆与提醒配置 DeepSeek，右键「流萤语音」分类点播。联网天气默认关闭。非官方同人作品。")]:
         heading(form,title_text)
         note_row(form,description)
     from home import dashboard

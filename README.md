@@ -4,6 +4,14 @@
 
 ![流萤挥手、拍照、转身和进食的动作预览](docs/screenshots/gestures-preview.png)
 
+## 1.8.1 右键点播与日常语音
+
+右键桌宠或托盘图标，选择「流萤语音」。全部 41 条录音按问候与日常、人物与见闻、成长与心愿、队伍编成、战斗与探索分组。可随机听一句日常，也可随时点「停止播放」。手动点播使用已保存的语音音量，独立于总声音开关和夜间静音。隐藏、安静或忙碌时暂停点播入口。
+
+只有带 ★ 的四条原声会随互动播放。挥手、叫醒或每日问候使用「问候」，睡觉使用「道别」，许愿和看流星等使用「角色满级」里的梦境台词，专注完成、获得成就或许愿可用「行迹激活」里的鼓励。其余 37 条只在主动点播时播放。摸头、投喂、拍照和甩动等保留原有的文字或音效反馈。
+
+[下一步完善计划](docs/ROADMAP.md)
+
 ## 1.8.0 流萤语音与 DeepSeek 对话
 
 **和流萤聊天**
@@ -18,7 +26,7 @@
 
 打开「声音与桌面」，在「流萤语音库」选择录音试听。自动播放需同时打开「开启声音」和「互动时播放流萤中文语音」，调好音量并保存。手动试听独立于总开关和夜间静音。安静模式、忙碌、隐藏及专注时会抑制自动语音。互动音效、语音和环境声分别调节。
 
-- 语音来自[米游社开拓者笔记 · 流萤图鉴](https://bbs.mihoyo.com/sr/wiki/content/2674/detail?bbs_presentation_style=no_header)。本地包选用 41 条中文录音，排除涉及萨姆的条目、机甲战斗和混声片段。较长的角色故事可手动试听，问候、投喂、摸头、专注完成等场景使用短句。部分正面姿势根据录音音量调整口型。
+- 语音来自[米游社开拓者笔记 · 流萤图鉴](https://bbs.mihoyo.com/sr/wiki/content/2674/detail?bbs_presentation_style=no_header)。本地包选用 41 条中文录音，排除涉及萨姆的条目、机甲战斗和混声片段。较长的角色故事可手动试听，日常自动播放范围见上方 1.8.1 说明。部分正面姿势根据录音音量调整口型。
 - 新增 12 种轻柔音效。可用同名 WAV 替换，额外事件名为 `drag`、`land`、`pout`、`palm`、`meteor`、`transform`。原有 47 项动作保持不变。
 - 录音权利归原权利人所有，音频目录已从 Git 排除。源码用户在安装依赖后执行 `.\.venv\Scripts\python.exe voices.py`，从图鉴所用的米哈游 CDN 下载选定录音并校验 SHA-256。只需执行一次，打包前须准备好录音。
 
@@ -69,7 +77,7 @@
 
 ## 第一次启动
 
-**已有单文件版 `Firefly.exe` 或 `Firefly-1.8.0.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
+**已有单文件版 `Firefly.exe` 或 `Firefly-1.8.1.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
 
 **从 GitHub 下载的源码不包含 EXE**。按下面三步运行，安装依赖需要联网，天气查询和版本检查可选。
 
@@ -176,14 +184,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m unittest -v test_companion
 ```
 
-如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.8.0.exe`。
+如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.8.1.exe`。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3
 .\.venv\Scripts\python.exe package_app.py
 ```
 
-安装版使用 Inno Setup 6.7.4 编译。运行 `package_app.py --iscc "编译器所在目录\ISCC.exe"` 可同时生成版本化单文件和 `dist\Firefly-1.8.0-Setup.exe`。安装程序默认仅安装到当前用户目录，并添加开始菜单快捷方式。升级前请从托盘退出旧版。
+安装版使用 Inno Setup 6.7.4 编译。运行 `package_app.py --iscc "编译器所在目录\ISCC.exe"` 可同时生成版本化单文件和 `dist\Firefly-1.8.1-Setup.exe`。安装程序默认仅安装到当前用户目录，并添加开始菜单快捷方式。升级前请从托盘退出旧版。
 
 持续测试可执行 `.\.venv\Scripts\python.exe stress_companion.py --cycles 100 --hours 2`。默认离屏运行，使用独立测试档案，输出界面残留数量、进程工作集和图像缓存数量。
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import time
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 REPOSITORY = "Lyrah12/firefly-desktop-pet"
 
 

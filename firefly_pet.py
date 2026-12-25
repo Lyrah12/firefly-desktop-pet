@@ -251,6 +251,8 @@ class FireflyPet(QWidget):
         sleep = daily.addAction("睡觉", lambda: self.interact("wake" if self.motion.rest=="sleep" else "sleep"))
         daily.aboutToShow.connect(lambda: sleep.setText("叫醒" if self.motion.rest=="sleep" else "睡觉"))
         menu.addAction("动作图鉴", lambda: self.open_panel(True))
+        from voices import add_voice_menu
+        self.voice_menu = add_voice_menu(menu,self)
         menu.addSeparator()
         self.focus = menu.addAction("开始专注", self.toggle_focus)
         from PySide6.QtGui import QAction
@@ -351,10 +353,6 @@ class FireflyPet(QWidget):
         now = time.monotonic()
         self.bond.feeling, self.bond.mood_since, self.bond.until = mood, now, now+8
         if self.quiet or self.busy or self.concentrating or now < self.message_until:
-            return
-        clip = self.sounds.voice.cue(key,now)
-        if clip:
-            self.message,self.message_until = clip["subtitle"],now+clip["seconds"]+.4
             return
         line = self.dialogue.choose(key,now,False,self.options["intensity"])
         if line:
