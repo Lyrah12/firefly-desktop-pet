@@ -97,3 +97,19 @@ def follow(pet):
         if not pet.motion.action:
             pet.pose = "peek"
     pet.move(left, min(top, area.bottom()+1-pet.height()))
+
+def foreground_contains(point):
+    if sys.platform!="win32":
+        return False
+    handle=user.GetForegroundWindow()
+    rect=native_rect(handle) if handle else None
+    bounds=logical(rect) if rect else None
+    return bool(bounds and bounds.contains(point))
+
+def presenting():
+    """Use the OS presentation/fullscreen state without enumerating app titles."""
+    if sys.platform!="win32":
+        return False
+    state=c.c_int()
+    query=getattr(c.windll.shell32,"SHQueryUserNotificationState",None)
+    return bool(query and query(c.byref(state))==0 and state.value in (3,4,7))

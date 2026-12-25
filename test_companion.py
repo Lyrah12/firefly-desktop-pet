@@ -22,6 +22,17 @@ class CompanionTests(unittest.TestCase):
         cls.app.setQuitOnLastWindowClosed(False)
 
     def setUp(self):
+        errors=[]
+        hook=sys.excepthook
+        def capture(kind,exc,tb):
+            import traceback
+            errors.append("".join(traceback.format_exception(kind,exc,tb)))
+        sys.excepthook=capture
+        def check_callbacks():
+            sys.excepthook=hook
+            if errors:
+                self.fail("\n".join(errors))
+        self.addCleanup(check_callbacks)
         self.pet = FireflyPet()
         self.pet.timer.stop()
         self.pet.resize_pet(200)
@@ -177,22 +188,23 @@ class CompanionTests(unittest.TestCase):
         def check():
             dialog=self.app.activeModalWidget()
             try:
-                buttons={b.text():b for b in dialog.findChildren(QPushButton)}
+                from PySide6.QtGui import QAction
+                buttons={a.text():a for a in dialog.findChildren(QAction)}
                 name=next(e for e in dialog.findChildren(QLineEdit) if e.maxLength()==12)
                 name.setText("星光")
                 with patch.object(QFileDialog,"getSaveFileName",return_value=(str(file),"")):
-                    buttons["导出设置"].click()
+                    buttons["导出设置"].trigger()
                 import json
-                legacy=json.loads(file.read_text())
+                legacy=json.loads(file.read_text(encoding="utf8"))
                 legacy["options"]["weights"]=json.dumps({"write":3,"hair":2})
-                file.write_text(json.dumps(legacy))
+                file.write_text(json.dumps(legacy),encoding="utf8")
                 name.clear()
                 with patch.object(QFileDialog,"getOpenFileName",return_value=(str(file),"")), patch.object(
                         QMessageBox,"information"),patch.object(QMessageBox,"warning") as warning:
-                    buttons["导入设置"].click()
+                    buttons["导入设置"].trigger()
                     results.append(name.text())
                     file.write_text('{"version":1,"options":{"fps":99999,"nickname":"no"}}')
-                    buttons["导入设置"].click()
+                    buttons["导入设置"].trigger()
                     results.extend([warning.called,name.text()])
             finally:
                 dialog.dirty=None
@@ -201,6 +213,226 @@ class CompanionTests(unittest.TestCase):
         p.open_panel()
         self.assertEqual(results,["星光",True,"星光"])
         self.assertEqual(p.options["nickname"],"")
+
+    def test_archive_roundtrip(self):
+        import archive
+        import json
+        p = self.pet
+        p.bond.remember("feed")
+        p.options["favorites"] = "wave"
+        p.bond.complete(25)
+        p.check_awards()
+        saved = json.loads(json.dumps(archive.collect(p)))
+        p.bond.remember("pet")
+        p.bond.complete(40)
+        p.options["favorites"] = ""
+        for invalid in ({"days/bad":"{}"},{"totalFocus":-1},{"unknown":True},{"favorites":"unknown"}):
+            with self.assertRaises(ValueError):
+                archive.restore(p,dict(saved,**invalid))
+        self.assertEqual(p.bond.interactions,2)
+        archive.restore(p,saved)
+        self.assertEqual(p.bond.interactions,1)
+        self.assertEqual(p.options["favorites"],"wave")
+        self.assertEqual(p.bond.today(),(1,25))
+        self.assertEqual(p.bond.log["actions"],{"feed":1})
+        self.assertEqual(p.bond.total_focus,25)
+        self.assertEqual(len(p.bond.achievements()),18)
+        self.assertFalse(p.bond.awards())
+        self.assertFalse(p.settings.contains("count/pet"))
+
+    def test_archive_menu_and_ranking(self):
+        from PySide6.QtGui import QAction
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from pathlib import Path
+        p = self.pet
+        path = p.profile.filePath("all.json")
+        p.bond.remember("feed")
+        p.bond.remember("wave")
+        results=[]
+        def inspect():
+            d=self.app.activeModalWidget()
+            try:
+                actions={a.text():a for a in d.findChildren(QAction)}
+                page=d.findChild(QTabWidget).widget(3)
+                category=page.findChild(QComboBox)
+                category.setCurrentText("最近播放")
+                results.append(page.findChild(QListWidget).item(0).text())
+                category.setCurrentIndex(0)
+                results.append(page.findChild(QListWidget).item(0).text())
+                with patch.object(QFileDialog,"getSaveFileName",return_value=(path,"")):
+                    actions["完整备份"].trigger()
+                results.append(Path(path).exists())
+                p.bond.remember("pet")
+                with patch.object(QFileDialog,"getOpenFileName",return_value=(path,"")), patch.object(
+                        QMessageBox,"information"), patch.object(QMessageBox,"question",return_value=QMessageBox.StandardButton.Yes):
+                    actions["仅恢复陪伴档案和收藏"].trigger()
+                    results.append(d.dirty())
+                    next(b for b in d.findChildren(QPushButton) if b.text()=="保存设置").click()
+            finally:
+                d.dirty=None
+                if d.isVisible():
+                    d.reject()
+        QTimer.singleShot(60,inspect)
+        p.open_panel(True)
+        self.assertEqual(results,["挥手","摸摸头",True,True])
+        self.assertEqual(p.bond.interactions,2)
+
+    def test_presets_and_gallery(self):
+        p = self.pet
+        results = []
+        def inspect():
+            d = self.app.activeModalWidget()
+            try:
+                d.resize(670,460)
+                tabs = d.findChild(QTabWidget)
+                controls = {w.text():w for w in d.findChildren(QPushButton)}
+                controls["学习"].click()
+                results.append(d.dirty())
+                tabs.setCurrentIndex(3)
+                page = tabs.currentWidget()
+                items = page.findChild(QListWidget)
+                search = page.findChild(QLineEdit)
+                search.setText("不存在")
+                results.append(all(items.isRowHidden(i) for i in range(items.count())))
+                search.setText("仰望流星")
+                results.append(page.key)
+                controls["暂停"].click()
+                results.append(controls["暂停"].isChecked())
+                controls["重播"].click()
+                results.append(controls["暂停"].isChecked())
+                results.append(d.size().toTuple())
+                controls["保存设置"].click()
+            finally:
+                d.dirty=None
+                if d.isVisible():
+                    d.reject()
+        QTimer.singleShot(80,inspect)
+        p.open_panel()
+        self.assertEqual(results,[True,True,"meteor",True,False,(670,460)])
+        self.assertEqual(p.options["interval"],90)
+        self.assertEqual(p.options["water"],45)
+
+    def test_award_notifications_and_reset(self):
+        p = self.pet
+        p.bond.remember("pet")
+        p.check_awards()
+        self.assertIn("初次互动",p.pending_awards.popleft())
+        p.check_awards()
+        self.assertFalse(p.pending_awards)
+        self.assertFalse(p.bind_all(dict(p.options,hotkey="A",feed_key="A")))
+        p.dock()
+        p.reset_position()
+        self.assertFalse(p.docked or p.peek_side or p.hanging)
+        self.assertEqual(p.motion.rest,"stand")
+        self.assertTrue(p.screen().availableGeometry().contains(p.geometry()))
+
+    def test_recovery_and_profiles(self):
+        from companion import DEFAULTS
+        import preferences_store as store
+        p=self.pet
+        defaults=dict(DEFAULTS,size=260)
+        for fps in [30,32,42,48]:
+            store.snapshot(p.settings,dict(defaults,fps=fps))
+        p.settings.setValue("fps",999)
+        p.settings.setValue("theme",99)
+        p.settings.setValue("weights","broken")
+        p.settings.setValue("met","bad")
+        p.settings.setValue("restore/0","{")
+        store.recover(p.settings,defaults)
+        self.assertEqual(p.settings.value("fps",type=int),42)
+        self.assertEqual(p.settings.value("theme",type=int),0)
+        self.assertEqual(p.settings.value("weights"),"{}")
+        self.assertFalse(p.settings.contains("restore/3"))
+        with self.assertRaises(ValueError):
+            store.validate(dict(defaults,area_left=85,area_right=40),defaults)
+
+    def test_dashboard_and_color(self):
+        from PySide6.QtWidgets import QScrollArea
+        p=self.pet
+        seen=[]
+        def inspect():
+            d=self.app.activeModalWidget()
+            try:
+                tabs=d.findChild(QTabWidget)
+                seen.append(tabs.tabText(tabs.currentIndex()))
+                d.resize(670,460)
+                for i in range(tabs.count()):
+                    tabs.setCurrentIndex(i)
+                    self.app.processEvents()
+                    page=tabs.currentWidget()
+                    if isinstance(page,QScrollArea):
+                        seen.append(page.horizontalScrollBar().maximum())
+                appearance=tabs.widget(4).findChildren(QComboBox)
+                for i in range(7):
+                    appearance[0].setCurrentIndex(i)
+                appearance[1].setCurrentIndex(4)
+                next(b for b in d.findChildren(QPushButton) if b.text()=="保存设置").click()
+            finally:
+                d.dirty=None
+                if d.isVisible():
+                    d.reject()
+        QTimer.singleShot(90,inspect)
+        p.open_panel()
+        self.assertEqual(seen[0],"陪伴首页")
+        self.assertEqual(max(seen[1:]),0)
+        self.assertEqual((p.options["theme"],p.options["accent"]),(6,4))
+        from panel import colors
+        self.assertEqual(colors(4,"#800040")[0],"#800040")
+
+    def test_habits_and_dialogue(self):
+        import habits
+        from pathlib import Path
+        p=self.pet
+        self.assertEqual(habits.coordinates("39.93,116.42"),(39.9,116.4))
+        with self.assertRaises(ValueError):
+            habits.coordinates("nan,120")
+        path=Path(p.profile.filePath("lines.json"))
+        path.write_text('{"pet":["你好呀"]}',encoding="utf8")
+        self.assertIn("你好呀",habits.load_lines(path,NAMES))
+        p.dialogue.choose("feed",10,False,1)
+        self.assertIn("蛋糕",p.dialogue.choose("pet",11,False,1))
+        p.options["talk_gap"]=0
+        self.assertFalse(p.dialogue.choose("pet",12,False,1))
+        p.habits.completed(25)
+        p.habits.completed(35)
+        self.assertIn("30 分钟",p.habits.summary())
+        with patch.object(p.habits,"request") as request:
+            p.habits.update(time.monotonic())
+            self.assertFalse(request.called)
+        for t in (1,2,3):
+            p.habits.react("pet",t)
+        self.assertEqual(p.bond.mood(4),"害羞")
+
+    def test_area_and_position(self):
+        from workspace import area,clamp
+        p=self.pet
+        p.options.update(limit_area=True,area_left=20,area_right=80)
+        bounds=area(p)
+        self.assertEqual(clamp(bounds,QPoint(-4000,-4000),p.size()),bounds.topLeft())
+        p.move(bounds.topLeft())
+        p.workspace.save(True)
+        p.resize_pet(260)
+        self.assertTrue(p.workspace.go())
+        self.assertEqual(p.pet_size,200)
+        self.assertEqual(p.pos(),bounds.topLeft())
+        p.on_battery=True
+        self.assertTrue(p.efficient())
+        p.options["battery_saver"]=False
+        self.assertFalse(p.efficient())
+
+    def test_local_sound_buffers(self):
+        from soundscape import ambience_file
+        import wave
+        from pathlib import Path
+        p=self.pet
+        self.assertFalse(p.sounds.enabled())
+        for kind in (1,2):
+            path=ambience_file(Path(p.profile.path()),kind)
+            with wave.open(str(path),"rb") as stream:
+                self.assertEqual(stream.getnframes(),8*22050)
+                samples=stream.readframes(8*22050)
+                self.assertTrue(any(samples))
+                self.assertEqual(samples[:2]+samples[-2:],bytes(4))
 
     def test_retired_actions(self):
         from companion import RETIRED_ACTIONS, migrate_actions

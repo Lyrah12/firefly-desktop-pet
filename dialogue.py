@@ -36,20 +36,75 @@ LINES.update({
 })
 
 
+from collections import deque
+import json
+
+LINES.update({
+    "stretch":("肩膀也放松一下吧。","伸个懒腰，继续出发。"),
+    "hair":("风把发梢吹乱了。","这样就整齐了吧？"),
+    "nap":("就靠一小会儿。","一会儿记得叫醒我。"),
+    "swing":("这里的风刚刚好。","慢一点也没关系。"),
+    "sit":("在这里歇歇吧。","我坐在你旁边。"),
+    "pout":("咦，怎么啦？","又被你发现了。"),
+    "chin":("你在想什么呢？","我在听哦。"),
+    "wink":("收到！","这是我们的小暗号。")
+})
+
+
 class Dialogue:
-    def __init__(self):
+    def __init__(self, pet=None):
+        self.pet = pet
+        self.recent = deque(maxlen=8)
+        self.cooldown = {}
+        self.previous = ("",0)
+        self.pack = {}
+        if pet:
+            self.pack = json.loads(pet.options["lines"])
         self.last = {}
         self.next_auto = 0.
 
     def choose(self, action, now, automatic, intensity):
-        if not intensity or (automatic and (now < self.next_auto or random.random() > .22*intensity)):
+        p = self.pet
+        gap = p.options["talk_gap"] if p else 100
+        prev, when = self.previous
+        if not automatic:
+            self.previous = action,now
+        if not intensity or not gap or (automatic and (now<self.next_auto or random.random()>.22*intensity)):
             return ""
-        if action == "wake":
-            return "早安。睡得好吗？" if 5 <= time.localtime().tm_hour < 11 else "嗯……我醒了。"
-        choices = LINES.get(action, ())
-        if not choices:
+        if now<self.cooldown.get(action,0):
             return ""
-        line = random.choice([s for s in choices if s != self.last.get(action)] or choices)
-        self.last[action] = line
-        self.next_auto = now + 100
+        hour = time.localtime().tm_hour
+        choices = list(self.pack.get(action,LINES.get(action,())))
+        if action=="wake" and action not in self.pack:
+            choices=["早安。睡得好吗？" if 5<=hour<11 else "嗯……我醒了。"]
+        extra = []
+        if p and action not in self.pack:
+            mood = p.bond.mood(now)
+            score = p.bond.level()[1]
+            if now-when<14 and not automatic:
+                reply = {("feed","pet"):"谢谢你的蛋糕，还有摸摸头。",("pet","feed"):"还有甜点？今天好幸福。",
+                         ("photo","wave"):"刚才那张照片，你喜欢吗？",("wish","meteor"):"看，愿望飞上去了。"}.get((prev,action))
+                if reply:
+                    extra.append(reply)
+            if action=="pet":
+                if mood=="害羞":
+                    extra.append("再摸下去，脸都要红了。")
+                if score>=20:
+                    choices.append("有你在就很安心。" if score<80 else "最喜欢和你一起的时光了。")
+            if action in ("wave","glow","stretch","wish","photo"):
+                if p.habits.weather:
+                    choices.append(p.habits.weather)
+                choices.append(("春天的风好轻。","夏夜适合看萤火虫。","秋天的叶子像星星。","冬天记得保暖哦。")[(time.localtime().tm_mon%12)//3])
+                if hour>=23 or hour<5:
+                    choices.append("夜深了，早点休息吧。")
+        if not choices and not extra:
+            return ""
+        candidates = [s for s in extra if s not in self.recent] or [s for s in choices if s not in self.recent]
+        if not candidates and automatic:
+            return ""
+        line=random.choice(candidates or [s for s in choices if s!=self.last.get(action)] or choices or extra)
+        self.recent.append(line)
+        self.last[action]=line
+        self.cooldown[action]=now+(.75 if not automatic else gap*1.5)
+        self.next_auto=now+gap
         return line

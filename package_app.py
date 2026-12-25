@@ -30,13 +30,22 @@ def make_icon(path):
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--versioned",action="store_true",help="Keep the existing Firefly.exe alongside the new build")
+    args = parser.parse_args()
+    name = "Firefly-1.6.0" if args.versioned else "Firefly"
     os.chdir(Path(__file__).resolve().parent)
     os.environ["PYINSTALLER_CONFIG_DIR"] = str(Path("build/cache").resolve())
     icon = Path("assets/Firefly.ico").resolve()
     make_icon(icon)
     command = [sys.executable, "-m", "PyInstaller", "--onefile", "--windowed", "--noconfirm",
-               "--name", "Firefly", "--icon", str(icon), "--specpath", "build",
+               "--name", name, "--icon", str(icon), "--specpath", "build",
                "--add-data", f"{icon.resolve()}:assets", "--log-level", "WARN", "--noupx"]
+    from soundscape import ambience_file
+    for kind in (1,2):
+        path=ambience_file(Path("build").resolve(),kind)
+        command.extend(["--add-data", f"{path}:assets"])
     for key in ATLAS:
         command.extend(["--add-data", f"{ROOT/key}.png:assets/concepts"])
     subprocess.run(command+["firefly_pet.py"], check=True)

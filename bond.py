@@ -58,24 +58,56 @@ class Bond:
             self.day = date.today()
             self.log = self.history(self.day)
 
-    def achievements(self):
-        streak = best = 0
-        last = None
-        self.save()
+    def records(self):
+        self.rollover()
         self.settings.beginGroup("days")
-        dates = sorted(self.settings.childKeys())
+        stamps = self.settings.childKeys()
         self.settings.endGroup()
-        for stamp in dates:
-            day = date.fromisoformat(stamp)
-            entry = self.log if day == self.day else self.history(day)
-            if not any(entry.values()):
+        records = {}
+        for stamp in stamps:
+            try:
+                day = date.fromisoformat(stamp)
+            except ValueError:
                 continue
-            streak = streak+1 if last and day-last == timedelta(days=1) else 1
-            last = day
-            best = max(best,streak)
-        return [("第一块蛋糕",self.settings.value("count/feed",0,type=int),1),
-                ("摸头达人",self.settings.value("count/pet",0,type=int),100),
-                ("连续陪伴七天",best,7),("专注一百小时",self.total_focus,6000)]
+            records[day] = self.history(day)
+        records[self.day] = self.log
+        return records
+
+    def achievements(self):
+        if getattr(self, "_streak_day", None) != self.day:
+            self._streak_day = self.day
+            streak = self._best = 0
+            last = None
+            for day, entry in sorted(self.records().items()):
+                if day >= self.day or not any(entry.values()):
+                    continue
+                streak = streak+1 if last and day-last == timedelta(days=1) else 1
+                last = day
+                self._best = max(self._best, streak)
+            self._yesterday = streak if last == self.day-timedelta(days=1) else 0
+        best = max(self._best, self._yesterday+int(any(self.log.values())))
+        count = lambda key: self.settings.value("count/"+key,0,type=int)
+        minutes = int(self.seconds//60)
+        score = self.level()[1]
+        return [("第一块蛋糕",count("feed"),1), ("摸头达人",count("pet"),100),
+                ("连续陪伴七天",best,7), ("专注一百小时",self.total_focus,6000),
+                ("初次互动",self.interactions,1), ("心有默契",self.interactions,50),
+                ("长久相伴",self.interactions,500), ("甜点时光",count("feed"),10),
+                ("掌心微光",minutes,30), ("流星之约",minutes,120),
+                ("点火时刻",minutes,300), ("百小时陪伴",minutes,6000),
+                ("第一次专注",self.total_focus,1), ("沉浸一小时",self.total_focus,60),
+                ("渐渐熟悉",score,20), ("彼此知己",score,80),
+                ("连续陪伴三天",best,3), ("连续陪伴三十天",best,30)]
+
+    def awards(self):
+        # Older installations have totals but no exact unlock timestamps.
+        fresh = []
+        for title, value, goal in self.achievements():
+            key = "awards/"+title
+            if value >= goal and not self.settings.contains(key):
+                self.settings.setValue(key, date.today().isoformat())
+                fresh.append(title)
+        return fresh
 
     def save(self):
         self.settings.setValue("days/"+self.day.isoformat(),json.dumps(self.log))
@@ -136,8 +168,15 @@ class Bond:
         counts[action] = counts.get(action,0)+1
         self.settings.setValue("interactions", self.interactions + 1)
         self.settings.setValue("recent", action)
+        self.track_play(action)
         if action in ("pet", "feed"):
             self.settings.setValue("count/" + action, self.settings.value("count/" + action, 0, type=int)+1)
+
+    def track_play(self,action):
+        serial = self.settings.value("playSerial",self.interactions,type=int)+1
+        self.settings.setValue("playSerial",serial)
+        self.settings.setValue("last/"+action,serial)
+        self.settings.setValue("plays/"+action,self.settings.value("plays/"+action,0,type=int)+1)
 
     def level(self):
         score = self.interactions + int(self.seconds // 600)

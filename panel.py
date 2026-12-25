@@ -72,6 +72,9 @@ PATHS = {
     "sleep":"M19 16A9 9 0 0 1 8 4A9 9 0 1 0 19 16ZM15 4H20L15 9H20",
     "swing":"M3 3H21M6 3L4 17Q12 21 20 17L18 3M4 17H20",
 }
+PATHS["陪伴首页"]="M12 2L14 9L22 12L14 15L12 22L10 15L2 12L10 9ZM4 3V7M2 5H6"
+PATHS["声音与桌面"]="M3 9H7L13 4V20L7 15H3ZM16 8Q21 12 16 16M19 5Q26 12 19 19"
+PATHS["使用指南"] = "M12 22A10 10 0 1 1 12 2A10 10 0 1 1 12 22M12 11V17M12 7V8"
 PATHS.update(settings=PATHS["互动偏好"], gallery=PATHS["动作图鉴"])
 
 
@@ -87,10 +90,31 @@ def symbol(name, color="#287c70"):
 
 
 def dark(theme):
-    return theme == 2 or (theme == 0 and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark)
+    return theme in (2,4,5,6) or (theme == 0 and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark)
 
 
-def style(theme):
+ACCENTS = [("#176b60","#7ee0ca"),("#385b9c","#a8c8ff"),("#72509b","#d5b9ff"),("#905525","#ffd199")]
+
+
+def colors(index,custom="#216b60"):
+    if 0<=index<len(ACCENTS):
+        return ACCENTS[index]
+    color=QColor(custom)
+    if not color.isValid():
+        return ACCENTS[0]
+    h,s,v,_=color.getHsv()
+    return (QColor.fromHsv(h,s,min(v,129)).name(),QColor.fromHsv(h,min(s,110),max(v,222)).name())
+
+
+def bubble_colors(options):
+    kind = options["bubble_style"]
+    night = kind==2 or (kind==0 and dark(options["theme"]))
+    if kind==3:
+        return "#fff3df","#613f29","#cf9a61"
+    return ("#193440","#e1f5ef",colors(options["accent"],options.get("custom_color","#216b60"))[1]) if night else (PAPER,INK,colors(options["accent"],options.get("custom_color","#216b60"))[0])
+
+
+def style(theme, accent=0, custom="#216b60"):
     css = STYLE + """
     QWidget#card, QTabWidget::pane, QListWidget, QComboBox, QScrollArea {
         background:#ffffff; border:1px solid #d9eae6; border-radius:14px; }
@@ -132,7 +156,46 @@ def style(theme):
                         ("#fcfffe","#193440"), ("#e0f4ee","#365862"), ("#cef3e9","#365862"),
                         ("#c9e4df","#32535e"), ("#d9efe9","#b9e5da"), ("color:#216b60;","color:#75dfc8;")]:
             css = css.replace(old,new)
-    return css
+    night = dark(theme)
+    strong,light = colors(accent,custom)
+    text = light if night else strong
+    card,edge,soft = ("#193240","#304e5d","#203f4d") if night else ("#ffffff","#d9eae6","#edf7f5")
+    bg,end = ("#0e202e","#132d39") if night else ("#e6f4f1","#f4f8f8")
+    palettes={
+        3:("#fff2dc","#fffaf2","#fffefa","#f1ddc2","#fcf3e6"),
+        4:("#271e39","#443350","#392e49","#605074","#473859"),
+        5:("#101731","#20335b","#182849","#36466e","#253861"),
+        6:("#112c27","#254136","#1a382f","#365b4b","#264a3e")}
+    if theme in palettes:
+        bg,end,card,edge,soft=palettes[theme]
+        for old,new in [("#193440" if night else "#ffffff",card),("#203e49" if night else "#f1f8f6",soft),
+                        ("#32535e" if night else "#d9eae6",edge)]:
+            css=css.replace(old,new)
+    selected = "#274a59" if night else "#ffffff"
+    if theme in palettes:
+        selected=soft if night else card
+    css += f"""
+    QMessageBox {{background:{card};}}
+    QDialog {{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {bg},stop:1 {end});}}
+    QTabWidget::pane,QScrollArea,QWidget#inner,QWidget#gallery {{border:none; background:transparent;}}
+    QWidget#card,QWidget#gallery {{background:{card};border:1px solid {edge};border-radius:16px;}}
+    QLabel#tile,QLabel#portrait,QLabel#stage {{background:{soft};border-radius:12px;padding:8px;}}
+    QLabel#portrait {{background:qradialgradient(cx:.5, cy:.6, radius:.66,fx:.5,fy:.6,stop:0 #44{text[1:]},stop:1 transparent);}}
+    QLabel#stat {{color:{text}; font-size:12pt;}}
+    QPushButton#nav {{padding:3px 10px;border:1px solid transparent;border-radius:10px;}}
+    QPushButton#nav:checked,QPushButton#nav:checked:hover {{background:{selected};color:{text};border:1px solid {edge};}}
+    QPushButton#repeat:checked {{background:{soft};color:{text};border-color:{text};font-weight:bold;}}
+    QPushButton#primary:disabled {{background:{soft};color:{"#9ab9c0" if night else "#637b78"};border-color:{edge};}}
+    QPushButton:focus,QComboBox:focus {{border-color:{text};}}
+    QListWidget::item:selected {{color:{text};background:{soft};border:1px solid {text};}}
+    QProgressBar::chunk {{background:{"#355e6d" if night else "#a3ded3"};}}
+    QProgressBar#meter {{min-height:5px;max-height:5px;border-radius:2px;}}
+    QProgressBar#meter::chunk {{background:{text};border-radius:2px;}}
+    QMenu {{background:{card};border:1px solid {edge};padding:5px;}}
+    QMenu::item {{padding:7px 20px;}}
+    QMenu::item:selected {{background:{soft};color:{text};}}
+    """
+    return css.replace("#216b60",strong).replace("#328777",QColor(strong).lighter(115).name()).replace("#38a28e",text)
 
 
 CATEGORIES = {"日常":"sit stand stretch sleep wake perch swing doze run land chin",
@@ -173,17 +236,53 @@ def gallery(pet):
     page = QWidget()
     page.setObjectName("gallery")
     layout = QHBoxLayout(page)
+    from PySide6.QtWidgets import QLineEdit, QProgressBar, QSizePolicy, QStyledItemDelegate
+    layout.setSpacing(16)
+    layout.setContentsMargins(14,14,14,14)
     items = QListWidget()
+    seen = set(pet.settings.value("viewed","").split())
+    class Badge(QStyledItemDelegate):
+        def paint(self, painter, option, index):
+            super().paint(painter,option,index)
+            key = index.data(Qt.ItemDataRole.UserRole)
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            if key in favorites:
+                painter.setBrush(QColor("#dfaa46"))
+                from PySide6.QtGui import QPolygonF
+                from PySide6.QtCore import QPointF
+                center = option.rect.topRight()
+                star = QPolygonF()
+                for i in range(10):
+                    angle = math.pi*i/5
+                    r = 7 if i%2==0 else 3.3
+                    star.append(QPointF(center.x()-11+r*math.sin(angle),center.y()+12-r*math.cos(angle)))
+                painter.drawPolygon(star)
+            if key in EXTRAS and key not in seen:
+                painter.setBrush(QColor("#37bfa3"))
+                painter.drawEllipse(option.rect.left()+8,option.rect.top()+8,6,6)
+            painter.restore()
+    items.setItemDelegate(Badge(items))
     items.setViewMode(QListView.ViewMode.IconMode)
     items.setMovement(QListView.Movement.Static)
     items.setResizeMode(QListView.ResizeMode.Adjust)
     items.setIconSize(QSize(64,64))
     items.setSpacing(4)
     items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    items.setMinimumWidth(238)
+    items.setMinimumWidth(136)
     left = QVBoxLayout()
     category = Choice()
-    category.addItems(["全部动作", "我的收藏", *CATEGORIES])
+    category.addItems(["全部动作", "我的收藏","最近播放","常用动作", *CATEGORIES])
+    search = QLineEdit()
+    search.setPlaceholderText("搜索动作或触发方式")
+    search.setClearButtonEnabled(True)
+    count = QLabel()
+    count.setObjectName("note")
+    count.setToolTip("金色星标表示收藏，青色圆点表示未查看的新增动作。")
+    left.setSpacing(8)
+    left.addWidget(search)
+    left.addWidget(count)
     left.addWidget(category)
     left.addWidget(items)
     layout.addLayout(left, 55)
@@ -191,18 +290,49 @@ def gallery(pet):
     right = QVBoxLayout()
     layout.addLayout(right, 45)
     image, hint = QLabel(), QLabel()
-    for label in (image, hint):
+    title = QLabel()
+    title.setObjectName("stat")
+    title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    image.setObjectName("stage")
+    image.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored)
+    image.setMinimumSize(120,100)
+    for label in (image, title, hint):
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         right.addWidget(label)
+    hint.setObjectName("note")
     hint.setWordWrap(True)
+    progress = QProgressBar()
+    right.addWidget(progress)
+    controls = QHBoxLayout()
+    controls.setSpacing(5)
+    pause, replay, loop = (QPushButton(s) for s in ("暂停","重播","循环"))
+    for button in (pause,replay,loop):
+        controls.addWidget(button)
+    loop.setObjectName("repeat")
+    right.addLayout(controls)
+    loop.setCheckable(True)
+    loop.setChecked(True)
+    pause.setCheckable(True)
+    timer = QTimer(page)
+    def paused(on):
+        pause.setText("继续" if on else "暂停")
+        if on:
+            page.frozen = time.monotonic()
+            timer.stop()
+        else:
+            page.start += time.monotonic()-page.frozen
+            if page.isVisible() and not image.isHidden():
+                timer.start()
+    pause.toggled.connect(paused)
     favorite = QPushButton("☆  加入收藏")
     right.addWidget(favorite)
     play = QPushButton("在桌面上播放")
     play.setObjectName("primary")
     right.addWidget(play)
     right.setStretch(0, 1)
-    right.setSpacing(12)
+    right.setSpacing(8)
     clips = dict(SEQUENCES, drag=SEQUENCES["lift"])
+    cards = {}
     for key, text in NAMES.items():
         pose = max(clips[key], key=lambda pair: pair[1])[0]
         icon = pet.frames[pose][0]
@@ -217,23 +347,42 @@ def gallery(pet):
         item = QListWidgetItem(QIcon(icon), text)
         item.setSizeHint(QSize(98,104))
         item.setData(Qt.ItemDataRole.UserRole, key)
+        cards[key] = item
         items.addItem(item)
 
     def render():
         if not page.isVisible() or image.isHidden():
             return
-        elapsed = (time.monotonic()-page.start) % page.duration
+        elapsed = (page.frozen if pause.isChecked() else time.monotonic())-page.start
+        if elapsed >= page.duration and not loop.isChecked():
+            timer.stop()
+            pause.setEnabled(False)
+            elapsed = page.duration-.001
+        elapsed %= page.duration
         if elapsed < page.previous_time:
             page.timeline = Motion.preview(page.key)
         page.previous_time = elapsed
         pose, phase = page.timeline.sample(elapsed)
         ratio = page.devicePixelRatioF()
-        canvas = QPixmap(round(246*ratio), round(248*ratio))
+        w,h = max(100,image.width()-18),max(80,image.height()-18)
+        canvas = QPixmap(round(w*ratio), round(h*ratio))
         canvas.setDevicePixelRatio(ratio)
         canvas.fill(Qt.GlobalColor.transparent)
         painter = QPainter(canvas)
         painter.setRenderHints(QPainter.RenderHint.SmoothPixmapTransform | QPainter.RenderHint.Antialiasing)
-        painter.translate(123, 228)
+        painter.translate(w/2,h/2)
+        factor = min(w/246,h/248,1.65)
+        painter.scale(factor,factor)
+        glow = QRadialGradient(0,0,120)
+        glow.setColorAt(0,QColor(110,225,200,65))
+        glow.setColorAt(1,QColor(60,198,172,0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(-120,-120,240,240)
+        for x,y,r in [(-85,-65,2),(78,26,2),(87,-48,3),(-73,45,3),(60,-82,1)]:
+            painter.setBrush(QColor("#d3aa67"))
+            painter.drawEllipse(x,y,r,r)
+        painter.translate(0,104)
         ratio = page.scale * 480 / pet.pet_size
         painter.scale(ratio,ratio)
         painter.translate(-pet.width()/2,-pet.height()+20)
@@ -242,7 +391,16 @@ def gallery(pet):
         image.setPixmap(canvas)
 
     def select():
+        if not items.currentItem() or items.currentItem().isHidden():
+            return
         page.key = items.currentItem().data(Qt.ItemDataRole.UserRole)
+        if page.key in EXTRAS and page.key not in seen:
+            seen.add(page.key)
+            pet.settings.setValue("viewed"," ".join(sorted(seen)))
+        pause.setEnabled(True)
+        pause.setChecked(False)
+        if page.isVisible():
+            timer.start()
         page.start = time.monotonic()
         page.timeline = Motion.preview(page.key)
         page.previous_time = 0
@@ -253,32 +411,67 @@ def gallery(pet):
         for key,_ in [*page.timeline.sequence,(page.timeline.rest,0)]:
             pix,x,y,z = pet.frames["stand" if key=="blink" else key]
             page.scale = min(page.scale, 119/(max(x,pix.width()-x)*z),215/(y*z))
-        hint.setText(NAMES[page.key]+"  ·  "+TRIGGERS.get(page.key, "从图鉴播放"))
+        group = next((g for g,keys in CATEGORIES.items() if page.key in keys.split()),"日常")
+        title.setText(NAMES[page.key]+"   ·   "+group)
+        descriptions = {"互动":"和她一起玩一会儿","星光":"点亮一小片星空","日常":"放松片刻，陪在身边",
+                        "心情":"留意她的小情绪","表情":"看看她的神情","奇遇":"偶然遇见的小惊喜","生活":"分享日常的小事"}
+        hint.setText(descriptions[group]+"\n"+TRIGGERS.get(page.key,"点击下方按钮在桌面体验"))
+        progress.hide()
         for seconds, (action, _) in UNLOCKS.items():
             if page.key == action:
-                hint.setText(NAMES[action]+f"  ·  随机出现 {min(seconds,int(pet.bond.seconds))//60}/{seconds//60} 分钟")
+                progress.setRange(0,seconds//60)
+                progress.setValue(min(seconds,int(pet.bond.seconds))//60)
+                progress.setFormat("已加入随机动作" if pet.bond.seconds>=seconds else "随机解锁 %v/%m 分钟")
+                hint.setText("随时可手动播放")
+                progress.show()
         favorite.setText("★  已收藏" if page.key in favorites else "☆  加入收藏")
         render()
 
     def filter_cards():
         group = category.currentText()
         keys = favorites if group == "我的收藏" else CATEGORIES.get(group," ".join(NAMES)).split()
+        if group in ("最近播放","常用动作"):
+            prefix = "last/" if group=="最近播放" else "plays/"
+            ranks = {k:pet.settings.value(prefix+k,0,type=int) for k in NAMES}
+            keys = [k for k in sorted(ranks,key=ranks.get,reverse=True) if ranks[k]][:12]
+        order = list(NAMES)
+        if group in ("最近播放","常用动作"):
+            order = keys+[k for k in order if k not in keys]
+        if any(items.item(i) is not cards[key] for i,key in enumerate(order)):
+            items.blockSignals(True)
+            for i in reversed(range(items.count())):
+                items.takeItem(i)
+            for key in order:
+                items.addItem(cards[key])
+            items.blockSignals(False)
         rows = []
-        for i, key in enumerate(NAMES):
-            items.setRowHidden(i, key not in keys)
-            if key in keys:
+        term = search.text().strip()
+        for i,key in enumerate(order):
+            visible = key in keys and term in NAMES[key]+TRIGGERS.get(key,"")
+            items.setRowHidden(i,not visible)
+            if visible:
                 rows.append(i)
-        for widget in (play, image, favorite):
+        count.setText(f"{len(rows)} / {len(NAMES)} 项   ·   收藏 {len(favorites)}")
+        for widget in (play,image,favorite,title,pause,loop,replay):
             widget.setVisible(bool(rows))
         if not rows:
-            hint.setText("还没有收藏，去全部动作中点 ☆ 吧。")
+            timer.stop()
+            progress.hide()
+            hint.setText("没有匹配的动作" if term else "还没有收藏，选中动作后点击加入收藏。" if group=="我的收藏" else "在桌面上体验动作后，会显示在这里。")
         else:
             if items.currentRow() not in rows:
                 items.setCurrentRow(rows[0])
             select()
+        items.viewport().update()
+
+    search.textChanged.connect(filter_cards)
+    replay.clicked.connect(select)
+    loop.clicked.connect(lambda on: select() if on and not pause.isEnabled() else None)
 
     def collect():
         favorites.symmetric_difference_update([page.key])
+        if page.key in favorites:
+            pet.sounds.play("star")
         pet.options["favorites"] = " ".join(sorted(favorites))
         pet.settings.setValue("favorites", pet.options["favorites"])
         filter_cards()
@@ -289,6 +482,8 @@ def gallery(pet):
     def perform():
         if not pet.isVisible():
             pet.restore()
+        if page.key == "land":
+            pet.bond.track_play("land")
         if page.key == "drag":
             pet.interact("lift")
         elif page.key == "peek":
@@ -303,12 +498,34 @@ def gallery(pet):
             pet.interact(page.key)
         else:
             pet.interact(page.key)
+        if category.currentText() in ("最近播放","常用动作"):
+            played = page.key
+            filter_cards()
+            items.setCurrentItem(cards[played])
     items.currentRowChanged.connect(select)
-    items.setCurrentRow(0)
-    play.clicked.connect(perform)
-    timer = QTimer(page)
+    timer.setInterval(90 if pet.efficient() else 40)
     timer.timeout.connect(render)
-    page.showEvent = lambda event: timer.start(90 if pet.options["economy"] else 40)
+    filter_cards()
+    play.clicked.connect(perform)
+    def resize_grid(event):
+        width = items.viewport().width()
+        columns = max(1,width//100)
+        size = QSize(max(78,width//columns-9),108)
+        if items.item(0).sizeHint()!=size:
+            for i in range(items.count()):
+                items.item(i).setSizeHint(size)
+    def resized(event):
+        QListWidget.resizeEvent(items,event)
+        if items.count():
+            resize_grid(event)
+    items.resizeEvent = resized
+    def show_preview(event):
+        if not image.isHidden():
+            render()
+            if not pause.isChecked() and pause.isEnabled():
+                timer.start()
+    page.showEvent = show_preview
+    page.resizeEvent = lambda event: render()
     page.hideEvent = lambda event: timer.stop()
     return page
 
@@ -323,6 +540,23 @@ class Orb(QPushButton):
         self.glow.setEnabled(False)
         self.setGraphicsEffect(self.glow)
         self.hovered = False
+
+    def paintEvent(self,event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        ring = self.parentWidget()
+        bg = ring.hover_color if self.hovered or self.isDown() else ring.orb_color
+        p.setBrush(QColor(bg))
+        p.setPen(QPen(QColor(ring.accent if self.hovered else ring.line),2 if self.hovered else 1))
+        p.drawEllipse(QRectF(self.rect()).adjusted(1,1,-1,-1))
+        self.icon().paint(p,(self.width()-20)//2,self.height()//2-21,20,20)
+        font = p.font()
+        font.setPixelSize(13)
+        font.setBold(self.hovered)
+        p.setFont(font)
+        p.setPen(QColor(ring.ink))
+        p.drawText(0,self.height()//2,self.width(),23,Qt.AlignmentFlag.AlignCenter,self.text())
+        p.end()
 
     def enterEvent(self, event):
         self.hovered = True
@@ -343,6 +577,13 @@ class Ring(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setFixedSize(286,286)
+        self.night = dark(pet.options["theme"])
+        self.accent = colors(pet.options["accent"],pet.options["custom_color"])[int(self.night)]
+        self.line = "#528481" if self.night else "#96cfc5"
+        self.ink = "#effffa" if self.night else "#183f40"
+        self.orb_color = "#193b46" if self.night else "#f7fffc"
+        self.hover_color = "#245969" if self.night else "#d3f6ec"
+        self.reduced = pet.options["reduce_motion"] or pet.options["economy"]
         area = (QApplication.screenAt(point) or pet.screen()).availableGeometry()
         self.move(max(area.left(), min(point.x()-143,area.right()-285)),
                   max(area.top(), min(point.y()-143,area.bottom()-285)))
@@ -356,21 +597,20 @@ class Ring(QWidget):
                 key, label = "wake", "叫醒"
             label = {"hair":"整发","chase":"追萤","transform":"点火","stretch":"伸展","run":"小跑","glow":"观萤","pout":"戳脸","photo":"拍照"}.get(key,label)
             button = Orb(label, self)
-            button.setIcon(symbol(key, "#9ff4de"))
+            button.setIcon(symbol(key,self.accent))
             button.setIconSize(QSize(17,17))
             button.setToolTip(NAMES.get(key,label))
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setStyleSheet("""QPushButton{border:1px solid #518988;background:#193b46;color:#effffa;border-radius:31px;font:9pt 'Microsoft YaHei UI'}
-                QPushButton:hover{background:#24665f;border:2px solid #a6f8df;font-weight:bold}
-                QPushButton:pressed{background:#347d70}""")
             button.clicked.connect(lambda _,k=key: self.choose(pet,k))
             self.buttons.append(button)
         close = QPushButton("×", self)
-        close.setGeometry(122,122,42,42)
-        close.setStyleSheet("background:#264650;color:#f5e1ae;border:1px solid #967f59;border-radius:21px;font-size:21px")
+        self.center = close
+        close.setGeometry(103,103,80,80)
+        close.setAccessibleName("关闭圆盘")
+        close.setStyleSheet(f"background:{self.orb_color};color:{self.ink};border:1px solid #c5af7e;border-radius:40px;font-size:18px")
         close.clicked.connect(lambda: self.choose(pet,None))
         self.anim = QVariantAnimation(self)
-        self.anim.setDuration(185)
+        self.anim.setDuration(0 if self.reduced else 185)
         self.anim.setStartValue(0.)
         self.anim.setEndValue(1.)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -386,8 +626,15 @@ class Ring(QWidget):
         for i,button in enumerate(self.buttons):
             a = i*math.pi/4
             r = 86+20*progress
-            pad = 3 if button.hovered else 0
+            pad = 2 if button.hovered and not self.reduced else 0
             button.setGeometry(111+round(r*math.sin(a))-pad,111-round(r*math.cos(a))-pad,64+2*pad,64+2*pad)
+        hovered = next((btn for btn in self.buttons if btn.hovered),None)
+        label = hovered.toolTip() if hovered else "×"
+        if self.center.text()==label:
+            self.update()
+            return
+        self.center.setText(label)
+        self.center.setStyleSheet(f"background:{self.orb_color};color:{self.ink};border:1px solid #c5af7e;border-radius:40px;font-size:{12 if hovered else 20}px")
         self.update()
 
     def choose(self, pet, key):
@@ -398,7 +645,7 @@ class Ring(QWidget):
             self.anim.stop()
             self.anim.setStartValue(self.progress)
             self.anim.setEndValue(0.)
-            self.anim.setDuration(105)
+            self.anim.setDuration(0 if self.reduced else 105)
             self.anim.finished.connect(self.close)
             self.anim.start()
             return
@@ -416,8 +663,8 @@ class Ring(QWidget):
         p.translate(143,143)
         p.scale(.8+.2*self.progress,.8+.2*self.progress)
         g = QRadialGradient(0,0,130)
-        g.setColorAt(0,QColor(26,80,83,220))
-        g.setColorAt(1,QColor(12,32,49,235))
+        g.setColorAt(0,QColor(26,80,83,224) if self.night else QColor(255,255,249,245))
+        g.setColorAt(1,QColor(12,32,49,235) if self.night else QColor(213,242,236,235))
         p.setBrush(g)
         p.setPen(QColor("#86cabc"))
         p.drawEllipse(-126,-126,252,252)
@@ -426,7 +673,13 @@ class Ring(QWidget):
         p.drawEllipse(-65,-65,130,130)
         for i in range(8):
             p.rotate(45)
-            p.drawLine(0,37,0,47)
+            if self.buttons[(i+5)%8].hovered:
+                p.save()
+                p.setPen(QPen(QColor(self.accent),2))
+                p.drawLine(0,41,0,72)
+                p.restore()
+            else:
+                p.drawLine(0,45,0,52)
             p.rotate(22.5)
             p.drawLine(-3,65,3,65)
             p.drawLine(0,61,0,69)

@@ -13,6 +13,11 @@ from collections import deque
 from bond import Bond, UNLOCKS
 from panel import Ring, MENU, INK, PAPER, LINE, dark
 from dialogue import Dialogue
+from habits import Habits
+from rhythm import Rhythm
+from soundscape import Sounds
+from workspace import Workspace, area as activity_area, clamp
+import preferences_store as store
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSettings, Qt, QTimer, QTemporaryDir
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath
@@ -52,9 +57,14 @@ class FireflyPet(QWidget):
             self.settings = QSettings(self.profile.filePath("test.ini"), QSettings.Format.IniFormat)
         else:
             self.settings = QSettings("FireflyPet", "FireflyPet")
+        self.repaired = store.recover(self.settings,dict(DEFAULTS,size=260))
         self.pet_size = int(self.settings.value("size", 260))
         self.started = time.monotonic()
         self.bond = Bond(self.settings, self.started)
+        self.pending_awards = deque(maxlen=4)
+        self.intro_tips = deque()
+        self.award_stamp = None
+        self.check_awards(silent=True)
         self.ledge = self.peek_origin = None
         self.travel = None
         self.edge_flip = False
@@ -79,6 +89,8 @@ class FireflyPet(QWidget):
         self.click_wait.setSingleShot(True)
         self.click_wait.timeout.connect(lambda: self.interact(self.pending_click))
         self.options = {k: self.settings.value(k, v, type=type(v)) for k, v in DEFAULTS.items()}
+        if not self.settings.contains("busy_mode"):
+            self.options["busy_mode"] = self.options["context"]
         self.due = {k: self.started + 60*self.options[k] if self.options[k] else 0 for k in ("water", "break")}
         self.due["focus"] = 0
         self.focus_paused = 0
@@ -102,7 +114,14 @@ class FireflyPet(QWidget):
         self.lids = 0.
         self.run_origin = None
         self.run_distance = 0
-        self.dialogue = Dialogue()
+        self.habits = Habits(self)
+        self.dialogue = Dialogue(self)
+        self.rhythm = Rhythm(self.started)
+        self.sounds = Sounds(self)
+        self.on_battery = False
+        self.power_at = 0
+        self.workspace = Workspace(self)
+        store.snapshot(self.settings,dict(self.options,size=self.pet_size))
         self.message = ""
         self.message_until = 0.0
         self.quiet = self.settings.value("quiet", False, type=bool)
@@ -149,14 +168,42 @@ class FireflyPet(QWidget):
             if sys.platform=="win32":
                 ctypes.windll.wtsapi32.WTSRegisterSessionNotification(ctypes.c_void_p(int(self.winId())),0)
             self.resume_checkpoint()
-            if self.options["hotkey"] and not self.bind_key(self.options["hotkey"]):
-                self.options["hotkey"] = ""
+            if self.repaired and self.tray:
+                self.tray.showMessage("流萤","已从可用备份或默认值修复异常设置。")
+            if not self.bind_all(self.options):
+                self.options["hotkey"] = self.options["action_key"] = self.options["feed_key"] = ""
                 if self.tray:
                     self.tray.showMessage("流萤","唤回快捷键已被占用，请在互动偏好中重新选择。")
             if not self.settings.value("introduced", False, type=bool) and not self.quiet:
-                self.message = "双击打开圆盘，右键查看更多。"
+                self.message = "点点头或脸颊，双击打开圆盘。"
+                self.intro_tips.extend(["拖到屏幕边缘，看看会发生什么。","右键进入陪伴设置，使用指南里还有更多玩法。"])
                 self.message_until = self.started + 7
                 self.settings.setValue("introduced", True)
+            elif self.habits.absent>=86400 and not self.quiet and self.options["routine"]:
+                self.message = self.address(f"好久不见，已经有 {self.habits.absent//86400} 天啦。")
+                self.message_until=self.started+6
+
+    def check_awards(self, silent=False):
+        b = self.bond
+        stamp = (b.day, int(b.seconds//60), b.interactions, b.total_focus, bool(b.log["seconds"]))
+        if stamp != self.award_stamp or silent:
+            self.award_stamp = stamp
+            earned = b.awards()
+            if earned and not silent and not self.quiet and self.options["bubbles"]:
+                self.sounds.play("badge")
+                self.pending_awards.append("解锁成就 · "+"、".join(earned))
+
+    def reset_position(self, persist=True):
+        self.motion = Motion(time.monotonic())
+        self.pose, self.phase = "stand", 0
+        self.ledge = self.peek_origin = self.run_origin = self.travel = None
+        self.hanging = self.docked = self.away = self.auto_sleep = False
+        self.peek_side = self.retreat = self.peek_shift = self.exit_shift = self.corner = 0
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.move(screen.right()-self.width()-30,screen.bottom()-self.height()-20)
+        self.recover()
+        if persist:
+            self.save_position()
 
     def apply_theme(self):
         css = MENU
@@ -198,6 +245,10 @@ class FireflyPet(QWidget):
         display.addAction("从屏幕边缘探头", self.peek_edge)
         next_screen = display.addAction("去下一块屏幕", self.next_screen)
         display.aboutToShow.connect(lambda: next_screen.setVisible(len(QApplication.screens())>1))
+        display.addAction("回到主屏幕右下角", lambda: self.reset_position())
+        display.addAction("记住休息位置",lambda:self.workspace.save(True))
+        home=display.addAction("回到休息位置",lambda:self.workspace.go())
+        display.aboutToShow.connect(lambda:home.setEnabled(bool(self.workspace.get())))
         display.addSeparator()
         sizes = display.addMenu("桌宠大小")
         group = self.size_group = QActionGroup(sizes)
@@ -296,7 +347,11 @@ class FireflyPet(QWidget):
             self.message = "" if self.quiet else "目前只有一块屏幕。"
             self.message_until = time.monotonic()+3
             return
-        area = screens[(screens.index(self.screen())+1)%len(screens)].availableGeometry()
+        target=screens[(screens.index(self.screen())+1)%len(screens)]
+        self.workspace.save()
+        if self.options["per_display"] and self.workspace.go(target):
+            return
+        area = target.availableGeometry()
         self.hanging = False
         self.peek_side = 0
         self.ledge = self.peek_origin = self.run_origin = None
@@ -335,8 +390,11 @@ class FireflyPet(QWidget):
 
     def set_quiet(self, value):
         self.quiet = value
+        self.sounds.sync()
         self.settings.setValue("quiet", value)
         if value:
+            self.intro_tips.clear()
+            self.pending_awards.clear()
             self.message = ""
             self.message_until = 0
 
@@ -345,8 +403,7 @@ class FireflyPet(QWidget):
         self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, enabled)
         if sys.platform=="win32" and "--smoke-test" not in sys.argv:
             ctypes.windll.wtsapi32.WTSRegisterSessionNotification(ctypes.c_void_p(int(self.winId())),0)
-        if self.options["hotkey"]:
-            self.bind_key(self.options["hotkey"])
+        self.bind_all(self.options)
         if visible:
             self.show()
 
@@ -359,13 +416,23 @@ class FireflyPet(QWidget):
             self.passthrough.setChecked(False)
         self.restore()
 
-    def bind_key(self, key):
+    def bind_all(self, options):
+        keys = [options[k] for k in ("hotkey","action_key","feed_key")]
+        active = [k for k in keys if k]
+        if len(set(active))!=len(active):
+            return False
         if sys.platform != "win32" or "--smoke-test" in sys.argv:
             return True
         user = ctypes.windll.user32
         hwnd = ctypes.c_void_p(int(self.winId()))
-        user.UnregisterHotKey(hwnd, 71)
-        return not key or bool(user.RegisterHotKey(hwnd, 71, 0x4003, ord(key)))
+        for slot in range(71,74):
+            user.UnregisterHotKey(hwnd,slot)
+        for slot,key in enumerate(keys,71):
+            if key and not user.RegisterHotKey(hwnd,slot,0x4003,ord(key)):
+                for previous in range(71,slot):
+                    user.UnregisterHotKey(hwnd,previous)
+                return False
+        return True
 
     def nativeEvent(self, kind, message):
         if sys.platform == "win32":
@@ -378,6 +445,11 @@ class FireflyPet(QWidget):
                 pos = self.mapFromGlobal(QCursor.pos())
                 if not self.solid_at(pos):
                     return True, -1
+            if msg.message == 0x312 and msg.wParam in (72,73):
+                action = "pet" if msg.wParam==72 else "feed"
+                if self.isVisible() and not QApplication.activeModalWidget():
+                    QTimer.singleShot(0,lambda: self.interact(action))
+                return True, 0
             if msg.message == 0x312 and msg.wParam == 71:
                 QTimer.singleShot(0, self.recover)
                 return True, 0
@@ -414,6 +486,8 @@ class FireflyPet(QWidget):
 
     def shutdown(self):
         self.settings.remove("pendingFocus")
+        self.habits.save()
+        self.check_awards(silent=True)
         if sys.platform=="win32":
             ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
         self.save_position()
@@ -451,8 +525,13 @@ class FireflyPet(QWidget):
             self.due["focus"] = 0
             self.settings.remove("pendingFocus")
             self.bond.complete(self.focus_total//60)
+            self.habits.completed(self.focus_total//60)
+            self.sounds.play("focus")
             self.focus_notice = self.options["bubbles"]
         left = math.ceil(self.focus_paused or max(0, self.due["focus"] - now))
+        if getattr(self,"_clock_state",None)==(left,bool(self.focus_paused)):
+            return
+        self._clock_state=(left,bool(self.focus_paused))
         self.focus.setText(f"结束专注 · {left//60:02d}:{left%60:02d}" if left else "开始专注")
         if left and self.pause_action not in self.menu.actions():
             self.menu.insertAction(self.focus,self.pause_action)
@@ -460,12 +539,17 @@ class FireflyPet(QWidget):
             self.menu.removeAction(self.pause_action)
         self.pause_action.setVisible(bool(left))
         self.pause_action.setText("继续专注" if self.focus_paused else "暂停专注")
-        self.update()
+        self.update(0,0,self.width(),46)
 
     def housekeeping(self):
         now = time.monotonic()
+        if now-self.bond.last>10:
+            self.workspace.adjust()
+            self.last_tick=now
+            self.next_idle=now+self.idle_delay()
         self.bond.record(now, self.isVisible())
         self.update_focus(now)
+        self.check_awards()
         if now-self.last_checkpoint>=15:
             self.checkpoint()
             self.last_checkpoint = now
@@ -473,10 +557,20 @@ class FireflyPet(QWidget):
             return
         environment = self.options["context"] and "--smoke-test" not in sys.argv
         entire = (self.options["fullscreen"] or self.options["soft_fullscreen"]) and fullscreen(int(self.winId()))
-        self.edit_seconds = self.edit_seconds+1 if environment and idle_seconds()<2 and editing() else 0
+        monitor_busy = self.options["busy_mode"] and "--smoke-test" not in sys.argv
+        self.edit_seconds = self.edit_seconds+1 if monitor_busy and idle_seconds()<2 and editing() else 0
         if self.edit_seconds>=8:
             self.working_until = now+10
-        self.busy = bool((entire and self.options["soft_fullscreen"]) or (environment and now<self.working_until))
+        self.busy = bool((self.options["soft_fullscreen"] and (entire or ("--smoke-test" not in sys.argv and desktop.presenting())))
+                         or (self.options["busy_mode"] and now<self.working_until))
+        if now>=self.power_at:
+            self.power_at=now+60
+            status=(ctypes.c_ubyte*12)()
+            self.on_battery=bool(sys.platform=="win32" and "--smoke-test" not in sys.argv
+                                 and ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)) and status[0]==0)
+        if self.efficient() and self.outlines:
+            self.outlines.clear()
+        self.sounds.sync()
         if self.options["fullscreen"] and entire and not self.dragging:
             self.auto_hidden = True
             self.hide()
@@ -490,11 +584,19 @@ class FireflyPet(QWidget):
             area = self.screen().availableGeometry()
             if not area.contains(self.geometry()) or (self.peek_side>0 and self.geometry().right()!=area.right()):
                 self.keep_on_screen()
+        self.workspace.check(now)
+        self.habits.update(now)
         if self.quiet or self.busy or self.press_pos is not None or QApplication.activePopupWidget() or QApplication.activeModalWidget():
             return
         if self.focus_notice:
             self.focus_notice = False
             self.message, self.message_until = REMINDERS["focus"], now+6
+            return
+        if self.pending_awards and now>=self.message_until and not self.concentrating and not self.motion.action:
+            self.message, self.message_until = self.pending_awards.popleft(), now+5
+            return
+        if self.intro_tips and now>=self.message_until+2 and not self.concentrating and not self.motion.action:
+            self.message, self.message_until = self.intro_tips.popleft(), now+5
             return
         if environment and not self.concentrating and now >= self.message_until:
             notice = ""
@@ -634,6 +736,8 @@ class FireflyPet(QWidget):
             self.last_poke = now
             if self.pokes >= 3:
                 self.pokes, action = 0, "sulk"
+        if action in ("wave","wish","photo","hair","stretch","glow","feed") and self.motion.action==action:
+            return
         if action == "feed" and self.motion.action != "feed":
             self.meals = self.meals + 1 if now-self.last_feed < 45 else 1
             self.last_feed = now
@@ -662,6 +766,9 @@ class FireflyPet(QWidget):
             return
         if not automatic and action != "land":
             self.bond.remember("drag" if action == "lift" else action)
+            self.habits.react(action,now)
+            if action in ("pet","sit_pet","feed","reconcile"):
+                self.sounds.play("feed" if action=="feed" else "touch")
         self.motion.play(action, now)
         if dropping and self.motion.action=="land":
             self.motion.sequence = [("stretch",.38),*self.motion.sequence]
@@ -672,8 +779,6 @@ class FireflyPet(QWidget):
             self.next_idle = min(self.next_idle, now+self.options["interval"]*.60)
         if not automatic or now >= self.message_until:
             line = self.dialogue.choose(action, now, automatic, self.options["intensity"])
-            if not automatic and action == "pet" and self.options["intensity"] and self.bond.level()[1] >= 20 and random.random()<.45:
-                line = "有你在就很安心。" if self.bond.level()[1] < 80 else "最喜欢和你一起的时光了。"
             self.message = self.address(line) if line and not self.quiet else ""
             self.message_until = now + max(3.4, len(self.message)*.08+2.2) if self.message else 0
         self.tick()
@@ -698,6 +803,8 @@ class FireflyPet(QWidget):
                             and self.press_pos is None and now>self.surprise_until+6):
                         self.surprise_until = now+.38
         self.cursor_last = cursor
+        target=self.rhythm.idle(self,now,dt,target)
+        self.workspace.step(now)
         self.gaze += (target-self.gaze)*(1-math.exp(-dt*9))
         self.head_turn += (self.gaze.x()-self.head_turn)*(1-math.exp(-dt*4))
         self.tilt += (self.speed-self.tilt)*(1-math.exp(-dt*10))
@@ -713,7 +820,7 @@ class FireflyPet(QWidget):
         self.pose, self.phase = m.sample(now)
         if now >= self.next_blink+.2:
             self.blink_again = not self.blink_again and random.random()<.17
-            self.next_blink = now+(.13 if self.blink_again else random.uniform(3,6))
+            self.next_blink = now+(.13 if self.blink_again else self.rhythm.blink(self.bond.mood(now)))
             self.blink_depth = .63 if random.random()<.14 else 1.
         self.lids = self.blink_depth*min(1,max(0,(now-self.next_blink)*16),max(0,(self.next_blink+.2-now)*14))
         if self.peek_side:
@@ -732,6 +839,7 @@ class FireflyPet(QWidget):
         else:
             self.peek_shift = 0
         if self.pose != previous:
+            self.rhythm.change(previous,self.pose,now,self.tilt)
             self.pose_since = now
             if self.pose in ("stand","perch","sit") and previous not in ("blink","stand"):
                 self.hair_velocity += 8 if self.head_turn>0 else -8
@@ -764,7 +872,10 @@ class FireflyPet(QWidget):
         elif m.action in ("run","chase"):
             if self.run_origin is None:
                 self.run_origin = self.x()
-                area = self.screen().availableGeometry()
+                area = activity_area(self)
+                if self.options["limit_area"]:
+                    self.move(clamp(area,self.pos(),self.size()))
+                    self.run_origin=self.x()
                 left = self.x() - area.left()
                 right = area.right() + 1 - self.width() - self.x()
                 self.run_distance = min(self.options["radius"], max(0,left,right))
@@ -797,48 +908,57 @@ class FireflyPet(QWidget):
                         if self.options["routine"] and idle_seconds()>120:
                             choices += ["nap","yawn","eyes"]
                     mood = self.bond.mood(now)
-                    choices += {"开心":["wave"], "满足":["stretch"], "好奇":["photo"],
+                    choices += {"开心":["wave"], "满足":["stretch"], "好奇":["photo"],"期待":["wave"],"安心":["stretch"],"无聊":["hair"],
                                 "困倦":["doze"], "害羞":["hair"], "闹别扭":["sulk","jealous","sad"]}.get(mood,[])
                     if random.random() < .23:
                         choices = ["sneak"]+[a for s,(a,_) in UNLOCKS.items() if self.bond.seconds >= s]
                         if self.options["wander"]:
                             choices.append("chase")
-                            if random.random()<.25:
+                            if not self.options["limit_area"] and random.random()<.25:
                                 choices.append("peek")
                 elif m.rest == "perch" and self.bond.seconds >= 7200:
                     choices.append("meteor")
                 choices = ["stand"] if m.rest == "sit" else choices
+                if self.options["limit_area"]:
+                    choices=[k for k in choices if k!="peek"]
                 pool = [key for key in choices for _ in range(self.weights.get(key, 1))]
                 self.next_idle = now + self.idle_delay()
                 if pool:
+                    if self.options["learn"]:
+                        common=[k for k in set(pool) if self.settings.value("plays/"+k,0,type=int)>=5]
+                        pool.extend(common)
                     key = random.choice(pool)
                     if key == "peek":
                         self.peek_edge(automatic=True)
                     else:
                         self.interact(key, automatic=True)
                     return
-        active = (m.action or now<self.surprise_until or now-self.entered_edge<.4 or self.ledge or now < self.message_until or self.lids or
+        active = (m.action or self.workspace.dodge or now<self.surprise_until or now-self.entered_edge<.4 or self.ledge or now < self.message_until or self.lids or
                   self.next_blink-now < .12 or abs(self.breeze)>.2 or
                   (target-self.gaze).manhattanLength()>.04 or now < m.heart_until)
         fps = self.options["fps"] if active else min(self.options["fps"], 6 if m.rest=="sleep" else 12)
         if self.busy and not self.dragging:
             fps = min(fps, 6)
-        if self.options["economy"]:
+        if self.efficient():
             fps = min(fps, 18 if active else 5)
         if self.hanging and not self.dragging and not self.motion.action:
             fps = min(fps,12)
-        if self.options["economy"] and self.motion.rest == "sleep" and not active:
+        if self.efficient() and self.motion.rest == "sleep" and not active:
             fps = 3
         interval = round(1000/fps)
         if self.timer.interval() != interval:
             self.timer.setInterval(interval)
         self.update()
 
+    def efficient(self):
+        return self.options["economy"] or (self.options["battery_saver"] and self.on_battery)
+
     def showEvent(self, event):
         super().showEvent(event)
         self.timer.start(round(1000/self.options["fps"]))
 
     def hideEvent(self, event):
+        self.sounds.sync()
         self.timer.stop()
         self.click_wait.stop()
         super().hideEvent(event)
@@ -885,6 +1005,8 @@ class FireflyPet(QWidget):
         width = min(width, max(96, max(map(metrics.horizontalAdvance,rows))+28))
         height = max(38 if len(rows)==1 else 56, metrics.height()*len(rows)+10)
         y = max(5, rect.top()-height-13) + 3*max(0,1-elapsed/.18) + 1.4*math.sin(elapsed*2)
+        if self.options["reduce_motion"]:
+            y = rect.top()-height-13
         if self.hanging:
             y = self.height()-height-9
         box = QRectF((self.width()-width)/2,max(5,min(y,self.height()-height-9)),width,height)
@@ -901,12 +1023,17 @@ class FireflyPet(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         for dy in (2,3,5):
             painter.fillPath(shape.translated(0,dy),QColor(18,57,53,16))
-        night = dark(self.options["theme"])
-        painter.setBrush(QColor("#193440" if night else PAPER))
-        painter.setPen(QColor(LINE))
+        from panel import bubble_colors
+        bg,fg,edge = bubble_colors(self.options)
+        if self.message.startswith("解锁成就") or any(s in self.message for s in ("生日","纪念","快乐","相遇的第")):
+            bg,fg,edge = "#fff5db","#604525","#cd9a43"
+        elif self.message in REMINDERS.values():
+            bg,fg,edge = "#eaf4ff","#1b4263","#70aada"
+        painter.setBrush(QColor(bg))
+        painter.setPen(QPen(QColor(edge),1.2))
         painter.drawPath(shape)
-        painter.setPen(QColor("#e1f5ef" if night else INK))
-        count = 1+int(elapsed/.058)
+        painter.setPen(QColor(fg))
+        count = len(self.message) if self.options["reduce_motion"] or not self.options["typing"] else 1+int(elapsed/.058)
         baseline = box.center().y() + (metrics.ascent()-metrics.descent()-(len(rows)-1)*metrics.height())/2
         for row in rows:
             if count<=0:
@@ -1055,6 +1182,7 @@ class FireflyPet(QWidget):
             painter.save()
             painter.translate(center)
             painter.scale(max(.5,1+dy/60), .14)
+            painter.setOpacity(max(.35,1+dy/50))
             radius = rect.width()*(.42 if pose in ("sleep","sit") else .29)
             shadow = QRadialGradient(0,0,radius)
             shadow.setColorAt(0,QColor(13,35,45,78))
@@ -1062,7 +1190,7 @@ class FireflyPet(QWidget):
             painter.setBrush(shadow)
             painter.drawEllipse(QPointF(),radius,radius)
             painter.restore()
-        if self.options["ambient"] and not self.options["economy"]:
+        if self.options["ambient"] and not self.efficient():
             radius = rect.height()*.58
             aura = QRadialGradient(rect.center(),radius)
             night = self.options["night"] and (time.localtime().tm_hour>=21 or time.localtime().tm_hour<6)
@@ -1085,7 +1213,11 @@ class FireflyPet(QWidget):
         painter.drawEllipse(9,6,18,18)
         painter.setPen(QPen(QColor("#ffdb93" if self.focus_paused else "#78ebcb"),2))
         painter.drawArc(9,6,18,18,1440,-round(5760*(1-left/self.focus_total)))
-        painter.setFont(QFont("Segoe UI",10))
+        if self.focus_paused:
+            painter.drawLine(16,12,16,18)
+            painter.drawLine(20,12,20,18)
+        painter.setPen(QColor("#ffe2a7" if self.focus_paused else "#e6fff9"))
+        painter.setFont(QFont("Segoe UI",10,QFont.Weight.DemiBold))
         painter.drawText(32,0,63,31,Qt.AlignmentFlag.AlignCenter,f"{left//60:02d}:{left%60:02d}")
         painter.restore()
 
@@ -1138,10 +1270,10 @@ class FireflyPet(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         rect = self.sprite_rect()
-        amount = self.options["particles"]/100
+        amount = 0 if self.options["reduce_motion"] else self.options["particles"]/100
         while self.trail and now-self.trail[0][0]>.48:
             self.trail.popleft()
-        if self.trail and self.options["trail"] and not self.options["economy"] and amount:
+        if self.trail and self.options["trail"] and not self.efficient() and amount:
             painter.setPen(Qt.PenStyle.NoPen)
             for when,point in self.trail:
                 u = (now-when)/.48
@@ -1152,7 +1284,7 @@ class FireflyPet(QWidget):
         painter.translate(self.peek_offset(),0)
         self.draw_character(painter,now,self.pose,self.phase,"hang" if self.hanging else self.motion.action)
         painter.restore()
-        if self.options["affection"] and now < self.motion.heart_until:
+        if amount and self.options["affection"] and now < self.motion.heart_until:
             u = max(0,1-(self.motion.heart_until-now)/.92)
             for i in range(3):
                 details.heart(painter,self.width()*(.62+.085*i)+6*math.sin(6*u+i),
@@ -1185,16 +1317,19 @@ class FireflyPet(QWidget):
         if key not in self.scaled:
             pix = self.frames[key][0]
             width = round(rect.width() * self.devicePixelRatioF())
-            if len(self.scaled)>=18:
+            while len(self.scaled)>=(8 if self.efficient() else 18):
                 old = next(iter(self.scaled))
                 self.scaled.pop(old)
                 self.outlines.pop(old,None)
             self.scaled[key] = pix.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
         pix = self.scaled[key]
         beat = math.sin(math.pi * t)
-        scale_y = 1 + .005 * math.sin((now-self.started)*1.95)
+        scale_y = 1 + .005 * math.sin((now-self.started)*1.95 if preview else self.rhythm.phase)
         angle = dy = 0
         dx = ALIGN.get(pose,0)*self.pet_size/260
+        if not preview and not self.options["reduce_motion"]:
+            dx=self.rhythm.lateral(pose,now)*self.pet_size/260
+            scale_y -= .042*self.rhythm.settle(now)
         pinned = self.hanging and not preview
         flipped = faces_right(action,pose,0 if preview else self.run_distance,0 if preview else self.exit_shift)
         if pose=="peek" and not preview:
@@ -1313,7 +1448,7 @@ class FireflyPet(QWidget):
         painter.rotate(angle)
         painter.scale(-1 if flipped else 1, scale_y)
         painter.translate(-anchor)
-        if self.options["ambient"] and not self.options["economy"]:
+        if self.options["ambient"] and not self.efficient():
             if key not in self.outlines:
                 edge = pix.copy()
                 tint = QPainter(edge)
@@ -1322,8 +1457,8 @@ class FireflyPet(QWidget):
                 tint.end()
                 self.outlines[key] = edge
             painter.setOpacity(.16)
-            for dx, offset in ((-1,0),(1,0),(0,-1),(0,1)):
-                painter.drawPixmap(rect.translated(dx,offset), self.outlines[key], QRectF(pix.rect()))
+            for edge_x, offset in ((-1,0),(1,0),(0,-1),(0,1)):
+                painter.drawPixmap(rect.translated(edge_x,offset), self.outlines[key], QRectF(pix.rect()))
             painter.setOpacity(1)
         if not preview and self.options["precise"]:
             transform = painter.worldTransform()
@@ -1353,7 +1488,7 @@ class FireflyPet(QWidget):
             details.accessories(painter,rect,pose,action,t,now,pinned)
         painter.restore()
         rect = rect.translated(dx,dy)
-        if (self.options["burst"] and not self.options["economy"] and
+        if (self.options["burst"] and not self.options["reduce_motion"] and not self.efficient() and
                 (pose in ("release","armor") or (pose=="spark" and action=="stars"))):
             details.sparks(painter,rect,action,t,self.options["particles"]/100)
         if pose in ("glow", "wish", "photo","spark","release","sky","armor") or (pose == "perch" and action == "glow") or action=="chase":
@@ -1369,6 +1504,7 @@ class FireflyPet(QWidget):
                     and (event.position()-self.press_local).manhattanLength() < 12):
                 self.interact("pout")
                 return
+            self.sounds.play("menu")
             self.ring = Ring(self, event.globalPosition().toPoint())
             self.ring.show()
 
@@ -1404,7 +1540,7 @@ class FireflyPet(QWidget):
                         if abs(distance)<38:
                             destination.setX(destination.x()+round(distance*(1-abs(distance)/38)**2))
                 self.move(destination)
-                if self.options["trail"] and not self.options["economy"]:
+                if self.options["trail"] and not self.options["reduce_motion"] and not self.efficient():
                     self.trail.append((now, self.geometry().center()))
         else:
             self.setCursor(Qt.CursorShape.PointingHandCursor
@@ -1445,6 +1581,7 @@ class FireflyPet(QWidget):
 
     def save_position(self):
         self.bond.save()
+        self.workspace.save()
         self.settings.setValue("rest", self.motion.rest)
         self.settings.setValue("automaticSleep", self.auto_sleep)
         self.settings.setValue("docked", self.docked)
@@ -1470,6 +1607,7 @@ def main():
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(None, "流萤", "已有桌宠在运行或配置目录不可写，请检查托盘和目录权限。")
             return 1
+        store.log_errors(folder)
     pet = FireflyPet()
     icon = QIcon(str(ROOT.parent/"Firefly.ico"))
     app.setWindowIcon(icon)
@@ -1562,6 +1700,13 @@ def main():
         assert not pet.due["focus"] and pet.message == REMINDERS["focus"]
         QTimer.singleShot(10, lambda: app.activeModalWidget().reject())
         preferences(pet)
+        if getattr(sys,"frozen",False):
+            from PySide6.QtMultimedia import QSoundEffect
+            from PySide6.QtNetwork import QNetworkAccessManager
+            import wave
+            for kind in (1,2):
+                with wave.open(str(ROOT.parent/f"ambience-{kind}.wav"),"rb") as wav:
+                    assert wav.getnframes()==176400
         print("PASS: dock, gestures, full stomach, click-through flags, timer, preferences")
         print("SMOKE TEST PASSED: 3 sizes, animation, input, reset, quiet mode")
         return 0
