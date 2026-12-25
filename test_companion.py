@@ -157,6 +157,74 @@ class CompanionTests(unittest.TestCase):
         p.tick()
         self.assertEqual(p.peek_offset(),0)
 
+    def test_waist_hanging(self):
+        p=self.pet
+        area=p.screen().availableGeometry()
+        p.move(area.center().x()-p.width()//2,area.top())
+        p.pin_top(area)
+        p.hang_group.actions()[1].trigger()
+        self.assertTrue(p.hanging)
+        self.assertEqual(p.settings.value("hang_style",type=int),1)
+        for size in (160,260,400):
+            p.resize_pet(size)
+            for age in (.35,.6,1.45,2.9,6):
+                p.entered_edge=time.monotonic()-age
+                p.tick()
+                self.assertEqual(p.pose,"drowsy")
+                p.grab()
+                inverse,_=p.hit_map
+                position=inverse.inverted()[0].map(QPoint(196,180))
+                self.assertTrue(p.solid_at(position))
+                self.assertFalse(p.solid_at(QPoint(3,3)))
+                for point in [(162,22),(289,102),(225,470),(165,478)]:
+                    self.assertTrue(p.rect().contains(inverse.inverted()[0].map(QPoint(*point))))
+        p.hang_group.actions()[0].trigger()
+        self.assertEqual(p.pose,"stretch")
+        p.set_hang_style(1)
+        p.options["reduce_motion"]=True
+        p.grab()
+        previous=p.hit_map[0]
+        p.entered_edge-=1
+        p.grab()
+        self.assertEqual(p.hit_map[0],previous)
+        QTest.mouseClick(p,Qt.MouseButton.LeftButton,pos=previous.inverted()[0].map(QPoint(196,180)))
+        self.assertFalse(p.hanging)
+        self.assertEqual(p.motion.sequence[0][0],"drowsy")
+        p.motion.started-=3
+        p.tick()
+        self.assertEqual(p.pose,"stand")
+
+    def test_waist_preview_and_save(self):
+        p=self.pet
+        p.pin_top(p.screen().availableGeometry())
+        results=[]
+        def inspect():
+            d=self.app.activeModalWidget()
+            try:
+                tabs=d.findChild(QTabWidget)
+                tabs.setCurrentIndex(0)
+                field=next(c for c in tabs.widget(0).findChildren(QComboBox) if c.findText("腰绳悬挂")>=0)
+                field.setCurrentIndex(1)
+                buttons={b.text():b for b in d.findChildren(QPushButton)}
+                buttons["预览悬挂样式"].click()
+                page=tabs.currentWidget()
+                results.extend([page.key,p.options["hang_style"]])
+                page.start-=1
+                QTest.qWait(100)
+                buttons["保存设置"].click()
+            finally:
+                d.dirty=None
+                if d.isVisible():
+                    d.reject()
+        QTimer.singleShot(60,inspect)
+        p.open_panel()
+        self.assertEqual(results,["hang",0])
+        self.assertEqual(p.options["hang_style"],1)
+        self.assertEqual(p.pose,"drowsy")
+        self.assertTrue(p.hanging)
+        p.interact("drag")
+        self.assertFalse(p.hanging)
+
     def test_log_and_recovery(self):
         p=self.pet
         p.interact("feed")

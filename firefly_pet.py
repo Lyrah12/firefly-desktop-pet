@@ -9,6 +9,7 @@ import time
 from datetime import date
 import desktop
 import details
+import suspension
 from collections import deque
 from bond import Bond, UNLOCKS
 from panel import Ring, MENU, INK, PAPER, LINE, dark
@@ -243,6 +244,15 @@ class FireflyPet(QWidget):
         display = menu.addMenu("位置与显示")
         display.addAction("坐到任务栏上", self.dock)
         display.addAction("从屏幕边缘探头", self.peek_edge)
+        styles = display.addMenu("顶部悬挂样式")
+        self.hang_group = QActionGroup(styles)
+        for i,label in enumerate(("双手抓环","腰绳悬挂")):
+            item=styles.addAction(label)
+            item.setCheckable(True)
+            item.setChecked(self.options["hang_style"]==i)
+            self.hang_group.addAction(item)
+            item.triggered.connect(lambda checked=False,index=i:self.set_hang_style(index))
+        display.aboutToShow.connect(lambda:styles.setEnabled(self.options["edge_motion"]))
         next_screen = display.addAction("去下一块屏幕", self.next_screen)
         display.aboutToShow.connect(lambda: next_screen.setVisible(len(QApplication.screens())>1))
         display.addAction("回到主屏幕右下角", lambda: self.reset_position())
@@ -276,10 +286,21 @@ class FireflyPet(QWidget):
     def idle_delay(self):
         return self.options["interval"] * random.uniform(.72,1.28) * (1.75,1,.64)[self.options["intensity"]]
 
+    def set_hang_style(self,index):
+        self.options["hang_style"]=index
+        self.hang_group.actions()[index].setChecked(True)
+        self.settings.setValue("hang_style",index)
+        store.snapshot(self.settings,dict(self.options,size=self.pet_size))
+        if self.hanging:
+            self.pose="drowsy" if index else "stretch"
+            self.entered_edge=time.monotonic()-.45
+            self.update()
+
     def pin_top(self,area):
         self.hanging = True
         self.peek_side = 0
-        self.pose = "stretch"
+        self.peek_shift = 0
+        self.pose = "drowsy" if self.options["hang_style"] else "stretch"
         self.move(max(area.left(),min(self.x(),area.right()+1-self.width())),area.top())
         self.entered_edge = time.monotonic()
         self.update()
@@ -771,7 +792,8 @@ class FireflyPet(QWidget):
                 self.sounds.play("feed" if action=="feed" else "touch")
         self.motion.play(action, now)
         if dropping and self.motion.action=="land":
-            self.motion.sequence = [("stretch",.38),*self.motion.sequence]
+            release = "drowsy" if self.options["hang_style"] else "stretch"
+            self.motion.sequence = [(release,.38),*self.motion.sequence]
         if action in ("pet","sit_pet","reconcile"):
             self.motion.heart_until = now+.92
         self.next_idle = now + self.idle_delay()
@@ -833,7 +855,7 @@ class FireflyPet(QWidget):
             self.retreat += (shy-self.retreat)*(1-math.exp(-dt*(7 if shy>self.retreat else 3)))
             self.peek_shift = -self.peek_side*self.pet_size*.22*max(0,1-(now-self.entered_edge)/.34)**2 if responsive else 0
         elif self.hanging:
-            self.pose = "stretch"
+            self.pose = "drowsy" if self.options["hang_style"] else "stretch"
         elif m.action=="stepout":
             self.peek_shift = self.exit_shift*(1-smooth((now-m.started)/.82))
         else:
@@ -1304,7 +1326,28 @@ class FireflyPet(QWidget):
             self.draw_clock(painter,now)
         painter.end()
 
-    def draw_character(self, painter, now, pose, t, action, preview=False):
+    def draw_character(self, painter, now, pose, t, action, preview=False, hang_style=None):
+        falling=action=="land" and pose=="drowsy"
+        if hang_style is None:
+            hang_style=self.options["hang_style"]
+        if falling or (action=="hang" and hang_style and pose in ("stretch","drowsy")):
+            pinned=self.hanging and not preview
+            age=max(0,now-self.entered_edge) if pinned or falling else t*2.92
+            reduced=self.options["reduce_motion"]
+            if falling:
+                strength=1-smooth(t)
+            elif pinned:
+                strength=1 if reduced else smooth(age/.32)
+            else:
+                strength=envelope(t)
+            frame=self.frames["drowsy"][0]
+            inverse=suspension.waist(painter,frame,self.pet_size,self.width(),self.height(),age,strength,reduced,preview)
+            if not preview and self.options["precise"]:
+                if getattr(self,"hit_key",None)!=frame.cacheKey():
+                    self.hit_image=frame.toImage()
+                    self.hit_key=frame.cacheKey()
+                self.hit_map=inverse,self.hit_image
+            return
         if action=="land" and pose=="stretch":
             # Reuse just the release part of a timed hang.
             action,t = "hang", .76+.24*t
@@ -1700,6 +1743,11 @@ def main():
         assert not pet.due["focus"] and pet.message == REMINDERS["focus"]
         QTimer.singleShot(10, lambda: app.activeModalWidget().reject())
         preferences(pet)
+        pet.pin_top(pet.screen().availableGeometry())
+        for index,expected in ((1,"drowsy"),(0,"stretch")):
+            pet.set_hang_style(index)
+            pet.tick()
+            assert pet.hanging and pet.pose==expected and not pet.grab().isNull()
         if getattr(sys,"frozen",False):
             from PySide6.QtMultimedia import QSoundEffect
             from PySide6.QtNetwork import QNetworkAccessManager

@@ -232,7 +232,7 @@ class Choice(QComboBox):
             event.ignore()
 
 
-def gallery(pet):
+def gallery(pet, hanging=None):
     page = QWidget()
     page.setObjectName("gallery")
     layout = QHBoxLayout(page)
@@ -386,7 +386,8 @@ def gallery(pet):
         ratio = page.scale * 480 / pet.pet_size
         painter.scale(ratio,ratio)
         painter.translate(-pet.width()/2,-pet.height()+20)
-        pet.draw_character(painter, time.monotonic(), pose, phase, page.timeline.action, True)
+        style_index=hanging.currentIndex() if hanging is not None else pet.options["hang_style"]
+        pet.draw_character(painter,time.monotonic(),pose,phase,page.timeline.action,True,style_index)
         painter.end()
         image.setPixmap(canvas)
 
@@ -416,6 +417,8 @@ def gallery(pet):
         descriptions = {"互动":"和她一起玩一会儿","星光":"点亮一小片星空","日常":"放松片刻，陪在身边",
                         "心情":"留意她的小情绪","表情":"看看她的神情","奇遇":"偶然遇见的小惊喜","生活":"分享日常的小事"}
         hint.setText(descriptions[group]+"\n"+TRIGGERS.get(page.key,"点击下方按钮在桌面体验"))
+        if page.key=="hang" and hanging is not None:
+            hint.setText(hanging.currentText()+"  ·  拖到屏幕顶部\n"+("保存后应用到桌面" if hanging.currentIndex()!=pet.options["hang_style"] else "可在日常设置中更换样式"))
         progress.hide()
         for seconds, (action, _) in UNLOCKS.items():
             if page.key == action:
@@ -466,6 +469,15 @@ def gallery(pet):
 
     search.textChanged.connect(filter_cards)
     replay.clicked.connect(select)
+    def preview_hang():
+        category.setCurrentIndex(0)
+        search.clear()
+        items.setCurrentItem(cards["hang"])
+        items.scrollToItem(cards["hang"])
+        select()
+    page.preview_hang=preview_hang
+    if hanging is not None:
+        hanging.currentIndexChanged.connect(lambda:select() if getattr(page,"key",None)=="hang" else None)
     loop.clicked.connect(lambda on: select() if on and not pause.isEnabled() else None)
 
     def collect():

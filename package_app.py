@@ -34,7 +34,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--versioned",action="store_true",help="Keep the existing Firefly.exe alongside the new build")
     args = parser.parse_args()
-    name = "Firefly-1.6.0" if args.versioned else "Firefly"
+    name = "Firefly-1.6.1" if args.versioned else "Firefly"
     os.chdir(Path(__file__).resolve().parent)
     os.environ["PYINSTALLER_CONFIG_DIR"] = str(Path("build/cache").resolve())
     icon = Path("assets/Firefly.ico").resolve()

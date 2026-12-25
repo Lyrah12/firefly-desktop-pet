@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout
                                QMessageBox, QSpinBox)
 
 WINDOWS = sys.platform == "win32"
-DEFAULTS = {"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
+DEFAULTS = {"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
             "area_left":0,"area_right":100,"area_top":0,"area_bottom":100,"limit_area":False,
             "avoid":False,"per_display":True,"battery_saver":True,"audio":False,"volume":25,
             "ambient_volume":15,"mute_night":True,"ambience":0,"custom_color":"#216b60",
@@ -414,6 +414,12 @@ def preferences(pet, show_gallery=False):
     switch(form,"windows","拖到窗口上沿时跟随窗口")
     switch(form,"wander","允许随机移动、追萤火虫和探头")
     switch(form,"edge_motion","边缘吸附、探头互动和顶部悬挂")
+    hanging=combo(form,"hang_style","顶部悬挂样式",["双手抓环","腰绳悬挂"])
+    hanging.setEnabled(boxes["edge_motion"].isChecked())
+    boxes["edge_motion"].toggled.connect(hanging.setEnabled)
+    preview_hang=QPushButton("预览悬挂样式")
+    form.addRow(preview_hang)
+    note_row(form,"挂在顶部时，右键 → 位置与显示 → 顶部悬挂样式，可直接切换。")
     form = card(stack,"作息与陪伴")
     switch(form,"routine","按时段活动、离开后迎接")
     switch(form,"context","解锁、深夜与低电量时问候")
@@ -545,7 +551,12 @@ def preferences(pet, show_gallery=False):
     coords.setMaxLength(40)
     form.addRow("天气坐标",coords)
     note_row(form,"仅在开启后每小时向 Open-Meteo 发送一次保留一位小数的坐标。无自动定位。来源 open-meteo.com，CC BY 4.0。")
-    tabs.addTab(gallery(pet), "动作图鉴")
+    gallery_page=gallery(pet,hanging)
+    tabs.addTab(gallery_page,"动作图鉴")
+    def show_hang():
+        tabs.setCurrentWidget(gallery_page)
+        gallery_page.preview_hang()
+    preview_hang.clicked.connect(show_hang)
     form = section("外观")
     theme = combo(form,"theme","界面主题",["跟随系统","月光白","星夜蓝","晨曦","暮色","星海","森林"])
     accent = combo(form,"accent","强调色",["萤火青","星海蓝","鸢尾紫","琥珀金","自定义"])
@@ -676,7 +687,7 @@ def preferences(pet, show_gallery=False):
         ("拖动与吸附","按住角色拖向左右边缘可探头，顶部中央可悬挂，底部可坐下。"),
         ("找回流萤","单击托盘图标恢复显示并关闭鼠标穿透。右键 → 位置与显示，可回到主屏幕。"),
         ("保存与备份","收藏、专注和桌面播放即时生效。其他设置需要保存。更多菜单可单独导入偏好或恢复陪伴档案。"),
-        ("流萤桌宠  ·  1.6.0","本版新增陪伴首页、情景对话、声音、活动区域与配置恢复。联网天气默认关闭。非官方同人作品。")]:
+        ("流萤桌宠  ·  1.6.1","新增腰绳悬挂，可与双手抓环随时切换。联网天气默认关闭。非官方同人作品。")]:
         heading(form,title_text)
         note_row(form,description)
     from home import dashboard
@@ -1019,6 +1030,8 @@ def preferences(pet, show_gallery=False):
                 pet.due[key] = time.monotonic() + value*60 if value else 0
             pet.options[key] = value
             pet.settings.setValue(key, value)
+        if values["hang_style"]!=initial["hang_style"]:
+            pet.set_hang_style(values["hang_style"])
         if not pet.options["edge_motion"] and pet.hanging:
             pet.interact("land")
         pet.checkpoint()
