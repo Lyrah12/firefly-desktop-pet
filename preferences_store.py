@@ -9,7 +9,7 @@ from pathlib import Path
 from habits import coordinates
 
 
-RANGES = dict(voice_volume=(0,100),voice_gap=(0,180),hang_style=(0,1),size=(160,400),accent=(0,4),theme=(0,6),bubble_style=(0,3),particles=(0,100),
+RANGES = dict(topics=(0,3),voice_volume=(0,100),voice_gap=(0,180),hang_style=(0,1),size=(160,400),accent=(0,4),theme=(0,6),bubble_style=(0,3),particles=(0,100),
               interval=(10,600), radius=(40,2000),fps=(12,60),effects=(0,12),intensity=(0,2),
               water=(0,240),focus=(1,240),opacity=(30,100),bubble_alpha=(30,100),font_px=(12,19),
               sleep_from=(0,23),sleep_to=(0,23),talk_gap=(0,600),volume=(0,100),ambient_volume=(0,100),

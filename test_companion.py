@@ -732,6 +732,164 @@ class CompanionTests(unittest.TestCase):
             self.assertFalse(c.history)
             self.assertFalse(c.log.toPlainText())
 
+    def test_voice_personalization(self):
+        from voices import Voice,CUES
+        p=self.pet
+        p.options.update(voice=True,audio=True,voice_gap=0)
+        v=p.sounds.voice
+        count=p.bond.interactions
+        with patch.object(v,"play",return_value=True),patch.object(v.sounds,"enabled",return_value=True):
+            self.assertTrue(v.cue("focus",100))
+            self.assertIsNone(v.cue("badge",110))
+            self.assertIsNotNone(v.cue("badge",191))
+            v.mute(25,True)
+            self.assertIsNone(v.cue("focus",500))
+            v.bind("focus",1,True)
+            self.assertEqual(v.cue("focus",501)["name"],"问候")
+            with self.assertRaises(ValueError):
+                v.bind("focus",62,True)
+            for i in [0,1,2,*range(5,16),25,1]:
+                self.assertTrue(v.audition(i,25))
+            v.toggle_favorite(25)
+            v.bind("sleep",2,False)
+            p.voice_menu.aboutToShow.emit()
+            for name,expected in (("我的收藏",[25]),("最近听过",v.recent)):
+                section=next(a.menu() for a in p.voice_menu.actions() if a.text()==name)
+                section.aboutToShow.emit()
+                self.assertEqual([a.data() for a in section.actions() if a.data() is not None],expected)
+        saved=Voice(p.sounds)
+        self.assertEqual(saved.favorites,[25])
+        self.assertEqual(saved.muted,{25})
+        self.assertEqual(saved.routes["sleep"],[])
+        self.assertEqual(len(saved.recent),10)
+        self.assertEqual(saved.recent[:2],[1,25])
+        saved.restore_routes()
+        saved.clear_recent()
+        self.assertEqual({k:tuple(v) for k,v in saved.routes.items()},CUES)
+        self.assertFalse(saved.recent)
+        self.assertFalse(saved.muted)
+        self.assertEqual(count,p.bond.interactions)
+
+    def test_stream_chunks(self):
+        from chat_stream import Answer
+        import json
+        stream=Answer()
+        chunks=[{"role":"assistant"},{"reasoning_content":"private"},{"content":"晚安🌙"},{"content":"，明天见。"}]
+        data=b": keep-alive\r\n"+b"".join(b"data: "+json.dumps({"choices":[{"delta":chunk}]},ensure_ascii=False).encode()+b"\r\n\r\n" for chunk in chunks)
+        for byte in data:
+            stream.feed(bytes([byte]))
+        self.assertEqual(stream.text,"晚安🌙，明天见。")
+        with self.assertRaises(ValueError):
+            stream.result()
+        stream.feed(b"data: [DONE]",True)
+        self.assertEqual(stream.result(),stream.text)
+        with self.assertRaises(ValueError):
+            Answer().feed(b"A"*262145)
+
+    def test_stream_rollback_and_retry(self):
+        from unittest.mock import Mock
+        from PySide6.QtNetwork import QNetworkReply
+        from chat_memory import preferences
+        import json
+        p=self.pet
+        c=p.chat
+        c.open()
+        c.network=Mock()
+        c.preferences=preferences("晓星","耐心倾听",["周五练琴"])
+        p.options["coords"]="12.3,45.6"
+        c.entry.setText("今天有点累了")
+        with patch("chat.credential",return_value="test-only"):
+            for failure in ("drop","stop","timeout","limit","success"):
+                reply=c.network.post.return_value=Mock()
+                reply.attribute.return_value=200
+                reply.error.return_value=QNetworkReply.NetworkError.NoError
+                reply.bytesAvailable.return_value=50
+                c.send()
+                request,payload=c.network.post.call_args.args
+                data=json.loads(payload)
+                self.assertTrue(data["stream"])
+                self.assertIn("周五练琴",data["messages"][0]["content"])
+                self.assertNotIn(p.options["coords"],payload.decode())
+                self.assertEqual(len(data["messages"]),2)
+                reply.readAll.return_value=b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+                reply.readyRead.connect.call_args.args[0]()
+                self.assertIn("Hello",c.log.toPlainText())
+                self.assertFalse(c.history)
+                if failure=="timeout":
+                    c.deadline.timeout.emit()
+                elif failure=="stop":
+                    c.send_button.click()
+                else:
+                    reply.readAll.return_value=b"data: [DONE]\n\n" if failure=="success" else b""
+                    if failure=="limit":
+                        reply.attribute.return_value=429
+                    reply.finished.connect.call_args.args[0]()
+                self.assertIsNone(c.reply)
+                if failure!="success":
+                    self.assertFalse(c.history)
+                    self.assertEqual(c.log.toPlainText(),"")
+                    self.assertTrue(c.entry.text())
+                    if failure!="stop":
+                        self.assertEqual(c.send_button.text(),"重试")
+            self.assertEqual(len(c.history),2)
+            self.assertEqual(c.log.toPlainText().count("Hello"),1)
+            self.assertEqual(p.motion.action,"chin")
+            c.clear()
+            self.assertFalse(c.history)
+            self.assertFalse(p.message)
+
+    @unittest.skipUnless(sys.platform=="win32","Windows DPAPI")
+    def test_preference_privacy(self):
+        import archive,chat_memory as memory
+        from chat import Chat
+        p=self.pet
+        data=memory.preferences("小星","耐心倾听",["周五练琴","周五练琴","喜欢看星星"])
+        self.assertIsNone(memory.load(p.settings))
+        self.assertEqual(len(data["notes"]),2)
+        memory.save(p.settings,data)
+        self.assertEqual(Chat(p).preferences,data)
+        self.assertNotIn("周五练琴",p.settings.value(memory.KEY))
+        self.assertNotIn(memory.KEY,archive.collect(p))
+        data["notes"].pop()
+        memory.save(p.settings,data)
+        self.assertEqual(memory.load(p.settings)["notes"],["周五练琴"])
+        memory.save(p.settings,None)
+        self.assertFalse(p.settings.contains(memory.KEY))
+        self.assertIsNone(Chat(p).preferences)
+        with self.assertRaises(ValueError):
+            memory.preferences(notes=["sk-"+"x"*20])
+
+    def test_topics_and_notification_priority(self):
+        p=self.pet
+        now=time.monotonic()
+        h=p.habits
+        h.last_at=h.topic_since=p.chat.last_active=now-2000
+        h.last_action="feed"
+        self.assertFalse(h.topic(now,14))
+        p.options["topics"]=1
+        p.busy=True
+        self.assertFalse(h.topic(now,14))
+        p.busy=False
+        self.assertIn("点心",h.topic(now,14))
+        self.assertFalse(h.topic(now+60,14))
+        self.assertNotIn("点心",h.topic(now+1900,14))
+        v=p.sounds.voice
+        v.preview=True
+        v.current=1
+        p.focus_notice=True
+        p.chat.react("你好","你好呀！",now)
+        self.assertTrue(v.preview)
+        p.housekeeping()
+        self.assertTrue(p.focus_notice)
+        v.stop()
+        p.housekeeping()
+        self.assertTrue(p.focus_notice)
+        p.chat.busy_until=0
+        p.housekeeping()
+        self.assertIn("专注结束",p.message)
+        self.assertFalse(p.focus_notice)
+
+
     def test_voice_allowlist(self):
         from voices import CATALOG,FOLDER,CUES,levels
         from soundscape import NOTES,tone

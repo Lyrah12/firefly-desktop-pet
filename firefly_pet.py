@@ -201,8 +201,6 @@ class FireflyPet(QWidget):
             self.award_stamp = stamp
             earned = b.awards()
             if earned and not silent and not self.quiet and self.options["bubbles"]:
-                self.sounds.play("badge")
-                self.sounds.voice.cue("badge",time.monotonic())
                 self.pending_awards.append("解锁成就 · "+"、".join(earned))
 
     def reset_position(self, persist=True):
@@ -594,9 +592,7 @@ class FireflyPet(QWidget):
             self.settings.remove("pendingFocus")
             self.bond.complete(self.focus_total//60)
             self.habits.completed(self.focus_total//60)
-            self.sounds.play("focus")
-            self.sounds.voice.cue("focus",now)
-            self.focus_notice = self.options["bubbles"]
+            self.focus_notice = True
         left = math.ceil(self.focus_paused or max(0, self.due["focus"] - now))
         if getattr(self,"_clock_state",None)==(left,bool(self.focus_paused)):
             return
@@ -660,11 +656,17 @@ class FireflyPet(QWidget):
         self.habits.update(now)
         if self.quiet or self.busy or self.press_pos is not None or QApplication.activePopupWidget() or QApplication.activeModalWidget():
             return
+        if self.chat.reply is not None or now<self.chat.busy_until or self.sounds.voice.preview:
+            return
         if self.focus_notice:
             self.focus_notice = False
+            self.sounds.play("focus")
+            self.sounds.voice.cue("focus",now)
             self.message, self.message_until = REMINDERS["focus"], now+6
             return
         if self.pending_awards and now>=self.message_until and not self.concentrating and not self.motion.action:
+            self.sounds.play("badge")
+            self.sounds.voice.cue("badge",now)
             self.message, self.message_until = self.pending_awards.popleft(), now+5
             return
         if self.intro_tips and now>=self.message_until+2 and not self.concentrating and not self.motion.action:
@@ -732,6 +734,12 @@ class FireflyPet(QWidget):
                     and not self.motion.action and self.motion.rest != "sleep" and not self.docked and not self.ledge):
                 self.interact("sleep", automatic=True)
                 self.auto_sleep = True
+
+        topic = self.habits.topic(now,time.localtime().tm_hour)
+        if topic:
+            self.message,self.message_until = topic,now+12
+            self.habits.feel("好奇",now,12)
+            self.next_idle = max(self.next_idle,now+12)
 
     def place_on_edge(self):
         area = self.screen().availableGeometry()
@@ -986,7 +994,7 @@ class FireflyPet(QWidget):
                     self.run_distance *= -1
             u = min(1, max(0, (now - m.started - .18) / 1.68))
             self.move(round(self.run_origin + (u - .055*math.sin(2*math.pi*u)) * self.run_distance), self.y())
-        if not self.busy and not self.hanging and not self.peek_side and not self.concentrating and not m.action and self.press_pos is None and not QApplication.activePopupWidget() and not QApplication.activeModalWidget():
+        if self.chat.reply is None and not self.sounds.voice.preview and not self.busy and not self.hanging and not self.peek_side and not self.concentrating and not m.action and self.press_pos is None and not QApplication.activePopupWidget() and not QApplication.activeModalWidget():
             if target.isNull() or m.rest != "stand":
                 self.near_since = None
             elif self.near_since is None:
@@ -1746,6 +1754,8 @@ class FireflyPet(QWidget):
                 self.finish_drag(event.globalPosition().toPoint())
             elif getattr(self,"bubble_press",False):
                 self.chat.open()
+                if self.message and self.message==self.habits.previous_topic:
+                    self.chat.invitation(self.message)
             elif self.peek_side:
                 self.interact("stepout")
                 self.save_position()

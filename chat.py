@@ -8,8 +8,10 @@ import time
 from PySide6.QtCore import Qt, QTimer, QUrl, QObject
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                               QLineEdit, QPlainTextEdit, QComboBox, QMessageBox)
-from panel import style
+                               QLineEdit, QPlainTextEdit, QMessageBox)
+from panel import Choice, style
+import chat_memory
+from chat_stream import Answer
 
 ENDPOINT = "https://api.deepseek.com/chat/completions"
 MODELS = ("deepseek-v4-flash","deepseek-v4-pro")
@@ -63,10 +65,10 @@ def configure(pet,parent):
     d.setWindowTitle("智能对话 · DeepSeek")
     d.setMinimumWidth(390)
     layout = QVBoxLayout(d)
-    note = QLabel("测试连接仅向 api.deepseek.com 查询模型列表。发送消息时会附带角色提示和最近 6 轮对话，按 DeepSeek 账户计费。密钥由 Windows 当前账户加密保存，不随档案导出。")
+    note = QLabel("测试连接仅向 api.deepseek.com 查询模型列表。发送消息时会附带角色提示、对话偏好、选中的主动话题和最近 6 轮对话，按 DeepSeek 账户计费。密钥由 Windows 当前账户加密保存，不随档案导出。")
     note.setWordWrap(True)
     layout.addWidget(note)
-    model = QComboBox()
+    model = Choice()
     model.addItems(MODELS)
     model.setCurrentText(pet.chat.model())
     layout.addWidget(model)
@@ -165,23 +167,28 @@ def authenticated_request(url,key):
     return req
 
 
-def decode_answer(data):
-    reply = json.loads(data)["choices"][0]["message"]["content"]
-    if not isinstance(reply,str) or not reply.strip():
-        raise ValueError
-    return reply.strip()[:4000]
-
-
 class Chat(QObject):
     def __init__(self,pet):
         super().__init__(pet)
         self.pet = pet
         self.network = QNetworkAccessManager(self)
         self.history = []
+        self.memory_error = False
+        try:
+            self.preferences = chat_memory.load(pet.settings)
+        except (TypeError,ValueError,OSError,RecursionError):
+            self.preferences = None
+            self.memory_error = True
+        self.stream = None
+        self.last_bubble = None
+        self.busy_until = 0
+        self.last_active = time.monotonic()
+        self.topic = ""
+        self.retry = False
         self.reply = self.window = None
         self.deadline = QTimer(self)
         self.deadline.setSingleShot(True)
-        self.deadline.timeout.connect(lambda:self.cancel("等待超时，请重试。"))
+        self.deadline.timeout.connect(lambda:self.cancel("等待超时，请重试。",True))
 
     def model(self):
         value = self.pet.settings.value("private/model","")
@@ -196,11 +203,16 @@ class Chat(QObject):
         self.window.activateWindow()
         self.entry.setFocus()
 
+    def invitation(self,topic):
+        if self.reply is None and self.topic!=topic:
+            self.topic = topic
+            self.log.appendPlainText("流萤\n"+topic+"\n")
+
     def build(self):
         d = self.window = QDialog(self.pet)
         d.setWindowTitle("和流萤聊聊 · DeepSeek")
         d.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint,True)
-        d.resize(440,405)
+        d.resize(478,456)
         layout = QVBoxLayout(d)
         layout.setSpacing(10)
         head = QHBoxLayout()
@@ -208,7 +220,7 @@ class Chat(QObject):
         title = QLabel("和流萤聊聊")
         title.setObjectName("title")
         head.addWidget(title,1)
-        for name,callback in (("清空",self.clear),("API 设置",lambda:configure(self.pet,d))):
+        for name,callback in (("清空",self.clear),("记忆",lambda:chat_memory.edit(self,d)),("API 设置",lambda:configure(self.pet,d))):
             button = QPushButton(name)
             button.setAutoDefault(False)
             button.clicked.connect(callback)
@@ -235,13 +247,23 @@ class Chat(QObject):
         row.addWidget(self.send_button)
         self.send_button.clicked.connect(self.send)
         self.entry.returnPressed.connect(self.send)
+        self.entry.textEdited.connect(self.edited)
         d.finished.connect(lambda:self.cancel("已停止。"))
         self.ready()
 
-    def ready(self,message=""):
+    def edited(self):
+        if self.retry:
+            self.ready()
+
+    def ready(self,message="",retry=False):
+        self.retry = retry
         if self.window:
             self.entry.setEnabled(True)
-            self.send_button.setText("发送")
+            self.send_button.setText("重试" if retry else "发送")
+            if not message and self.memory_error:
+                message = "记忆读取失败，未使用旧资料。请在「记忆」中重新设置。"
+            elif not message and self.preferences and self.pet.settings.contains(SECRET):
+                message = f"{self.model()} · 已附加对话偏好与 {len(self.preferences['notes'])} 条记忆 · 发送时联网"
             self.status.setText(message or (self.model()+" · 发送时联网，服务可能收费" if self.pet.settings.contains(SECRET)
                                           else "请点击「API 设置」配置 DeepSeek 密钥。"))
             self.entry.setFocus()
@@ -249,17 +271,25 @@ class Chat(QObject):
     def clear(self):
         self.cancel("")
         self.history.clear()
+        self.topic = ""
+        self.stream = None
+        if self.last_bubble and self.pet.message==self.last_bubble:
+            self.pet.message = ""
+            self.pet.message_until = 0
+        self.last_bubble = None
+        self.busy_until = 0
         if self.window:
             self.log.clear()
             self.entry.clear()
             self.ready()
 
-    def cancel(self,message):
+    def cancel(self,message,retry=False):
         if self.reply is not None:
             reply,self.reply = self.reply,None
             self.deadline.stop()
             reply.abort()
-            self.ready(message)
+            self.rollback()
+            self.ready(message,retry)
 
     def send(self):
         if self.reply is not None:
@@ -268,7 +298,7 @@ class Chat(QObject):
         text = self.entry.text().strip()
         if not text:
             return
-        if re.search(r"sk-[a-zA-Z0-9_-]{12,}",text):
+        if chat_memory.SECRET_PATTERN.search(text):
             self.ready("检测到疑似密钥，未发送。请在「API 设置」中填写。")
             return
         try:
@@ -282,8 +312,17 @@ class Chat(QObject):
             self.ready()
             return
         user = {"role":"user","content":text}
-        messages = [{"role":"system","content":PROMPT},*self.history,user]
-        payload = json.dumps(dict(model=self.model(),messages=messages,max_tokens=512,stream=False,
+        self.last_active = time.monotonic()
+        context = self.history
+        if self.topic:
+            context = [*context,{"role":"assistant","content":self.topic}]
+        messages = [{"role":"system","content":PROMPT+chat_memory.prompt(self.preferences)},*context,user]
+        self.stream = Answer()
+        self.before_send = self.log.toPlainText()
+        self.log.appendPlainText("你\n"+text+"\n\n流萤")
+        self.rendered = 0
+        self.retry = False
+        payload = json.dumps(dict(model=self.model(),messages=messages,max_tokens=512,stream=True,
                                   thinking={"type":"disabled"}),ensure_ascii=False).encode()
         req = authenticated_request(ENDPOINT,key)
         req.setRawHeader(b"Content-Type",b"application/json")
@@ -292,45 +331,108 @@ class Chat(QObject):
         self.send_button.setText("停止")
         self.status.setText("正在等待流萤回复…")
         reply = self.reply = self.network.post(req,payload)
-        reply.readyRead.connect(lambda:self.limit(reply))
+        reply.readyRead.connect(lambda:self.receive(reply))
         reply.finished.connect(lambda:self.finish(reply,user))
         self.deadline.start(45000)
 
-    def limit(self,reply):
-        if self.reply is reply and reply.bytesAvailable()>262144:
-            self.cancel("回复过大，请缩短问题后重试。")
+    def rollback(self):
+        if self.stream is not None:
+            self.log.setPlainText(self.before_send)
+            self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+        self.before_send = ""
+        self.stream = None
+
+    def receive(self,reply,final=False):
+        if self.reply is not reply:
+            return False
+        try:
+            if reply.bytesAvailable()>262144:
+                raise ValueError
+            if reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)!=200:
+                return True
+            self.stream.feed(bytes(reply.readAll()),final)
+            delta = self.stream.text[self.rendered:]
+            if delta:
+                from PySide6.QtGui import QTextCursor
+                bar = self.log.verticalScrollBar()
+                follow = bar.value()>=bar.maximum()-6
+                cursor = self.log.textCursor()
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                cursor.insertText(("" if self.rendered else "\n")+delta)
+                self.rendered += len(delta)
+                if follow:
+                    bar.setValue(bar.maximum())
+                self.status.setText("流萤正在回复…")
+            return True
+        except (KeyError,IndexError,TypeError,ValueError,RecursionError):
+            self.cancel("回复格式异常或内容过大，请重试。",True)
+            return False
 
     def finish(self,reply,user):
         reply.deleteLater()
         if self.reply is not reply:
             return
         self.deadline.stop()
-        self.reply = None
         code = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         if code!=200 or reply.error()!=QNetworkReply.NetworkError.NoError:
+            self.reply = None
+            self.rollback()
             self.ready({401:"密钥无效，请检查 API 设置。",402:"DeepSeek 账户余额不足。",
                         429:"请求频繁，请稍后重试。",400:"请求未被接受，请检查模型设置。"
-                        }.get(code,"连接失败，请检查网络或稍后重试。"))
+                        }.get(code,"连接失败，请检查网络或稍后重试。"),True)
             return
+        if not self.receive(reply,True):
+            return
+        self.reply = None
         try:
-            if reply.bytesAvailable()>262144:
-                raise ValueError
-            answer = decode_answer(bytes(reply.readAll()))
-        except (KeyError,IndexError,ValueError,TypeError,RecursionError):
-            self.ready("未收到有效回复，请重试。")
+            answer = self.stream.result()
+        except ValueError:
+            self.rollback()
+            self.ready("回复中断或内容为空，请重试。",True)
             return
+        truncated = self.stream.truncated
         self.history = [*self.history,user,{"role":"assistant","content":answer}][-12:]
-        self.log.appendPlainText("你\n"+user["content"]+"\n\n流萤\n"+answer+"\n")
+        self.topic = ""
+        self.before_send = ""
+        self.stream = None
+        self.log.appendPlainText("")
         self.entry.clear()
-        self.ready()
+        self.ready("已达到单次回复上限，可发送「继续」。" if truncated else "")
+        self.react(user["content"],answer,time.monotonic())
+
+    def react(self,text,answer,now):
         p = self.pet
-        if p.isVisible() and not (p.quiet or p.busy or p.concentrating or p.dragging):
-            if p.sounds.voice.current is not None:
-                p.sounds.voice.stop()
-            line = " ".join(answer.split())
-            p.message = line[:35]+"…" if len(line)>36 else line
-            now = time.monotonic()
+        self.busy_until = now+6
+        if not p.isVisible() or p.quiet or p.busy or p.concentrating or p.dragging:
+            return
+        line = " ".join(answer.split())
+        if p.sounds.voice.current is None and not p.focus_notice:
+            self.last_bubble = line[:35]+"…" if len(line)>36 else line
+            p.message = self.last_bubble
             p.message_until = now+max(4,len(p.message)*.16)
-            mood = "好奇" if "？" in answer else "开心" if any(ch in answer for ch in "！~～") else "安心"
-            p.habits.feel(mood,now,10)
-            p.update()
+        mood,gesture = reaction(text,answer)
+        if (p.options["chat_gestures"] and gesture and not p.motion.action and p.motion.rest=="stand"
+                and not (p.ledge or p.hanging or p.peek_side or p.docked or p.travel or p.sounds.voice.current is not None)
+                and p.press_pos is None and not p.options["reduce_motion"]):
+            p.motion.play(gesture,now)
+            if gesture=="chin":
+                p.motion.queue.append("stand")
+            p.next_idle = max(p.next_idle,now+10)
+        p.habits.feel(mood,now,12)
+        p.update()
+
+
+def reaction(text,answer):
+    # Local, finite choices only. Model output is never executed as a command.
+    for words,mood,gesture in (
+        (("难过","焦虑","压力","不开心","累了","失眠","担心","害怕","伤心"),"安心","chin"),
+        (("你好","早安","早上好","晚上好","好久不见"),"开心","wave"),
+        (("晚安","休息","困了"),"困倦","yawn"),
+        (("喜欢你","可爱","谢谢你","夸夸"),"害羞","blush"),
+        (("愿望","许愿","星星"),"期待","wish"),
+        (("成功","开心","太好了","完成了"),"开心","wink")):
+        if any(word in text for word in words):
+            return mood,gesture
+    if "？" in answer:
+        return "好奇",None
+    return ("开心" if any(ch in answer for ch in "！~～") else "安心"),None

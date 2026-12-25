@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout
                                QMessageBox, QSpinBox)
 
 WINDOWS = sys.platform == "win32"
-DEFAULTS = {"voice":False,"voice_volume":55,"voice_gap":15,"soft_sounds":True,"updates":False,"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
+DEFAULTS = {"chat_gestures":True,"topics":0,"voice":False,"voice_volume":55,"voice_gap":15,"soft_sounds":True,"updates":False,"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
             "area_left":0,"area_right":100,"area_top":0,"area_bottom":100,"limit_area":False,
             "avoid":False,"per_display":True,"battery_saver":True,"audio":False,"volume":25,
             "ambient_volume":15,"mute_night":True,"ambience":0,"custom_color":"#216b60",
@@ -535,6 +535,13 @@ def preferences(pet, show_gallery=False):
         show_api_status()
     config_button.clicked.connect(api_settings)
     show_api_status()
+    import chat_memory
+    memory_button = QPushButton("管理称呼、风格与记忆")
+    memory_button.clicked.connect(lambda:chat_memory.edit(pet.chat,dialog))
+    form.addRow(memory_button)
+    switch(form,"chat_gestures","聊天时配合已有动作")
+    combo(form,"topics","主动聊聊",["关闭","每 30 分钟","每 60 分钟","每 120 分钟"])
+    note_row(form,"主动话题由本地选择，点击气泡后自行发送才会联网。聊天与记忆单独保存，跨会话记忆默认关闭。")
     heading(form,"对话与习惯")
     switch(form,"learn","在本机记录作息与专注习惯")
     slider_row(form,"talk_gap","自动对话最短间隔",0,600,pet.options["talk_gap"]," 秒")
@@ -696,7 +703,7 @@ def preferences(pet, show_gallery=False):
     slider_row(form,"voice_gap","语音间隔",0,180,pet.options["voice_gap"]," 秒")
     from voices import controls as voice_controls
     voice_controls(pet,dialog,form,boxes,note_row)
-    note_row(form,"右键「流萤语音」可分类点播全部录音。自动播放需同时开启声音和互动语音，仅匹配问候、道别、心愿和鼓励。来源为米游社「开拓者笔记」流萤图鉴。")
+    note_row(form,"右键「流萤语音」可分类点播、收藏。自动播放需同时开启声音和互动语音，仅可选择四条日常原声。来源为米游社「开拓者笔记」流萤图鉴。")
     heading(form,"环境声")
     combo(form,"ambience","环境声",["关闭","星光轻鸣","白噪声"])
     slider_row(form,"ambient_volume","环境音量",0,100,pet.options["ambient_volume"],"%")
@@ -737,7 +744,7 @@ def preferences(pet, show_gallery=False):
         ("拖动与吸附","按住角色拖向左右边缘可探头，顶部中央可悬挂，底部可坐下。"),
         ("找回流萤","单击托盘图标恢复显示并关闭鼠标穿透。右键 → 位置与显示，可回到主屏幕。"),
         ("保存与备份","收藏、专注和桌面播放即时生效。其他设置需要保存。更多菜单可单独导入偏好或恢复陪伴档案。"),
-        ("流萤桌宠  ·  1.8.1","在记忆与提醒配置 DeepSeek，右键「流萤语音」分类点播。联网天气默认关闭。非官方同人作品。")]:
+        ("流萤桌宠  ·  1.9.0","在记忆与提醒配置 DeepSeek，右键「流萤语音」分类点播。联网天气默认关闭。非官方同人作品。")]:
         heading(form,title_text)
         note_row(form,description)
     from home import dashboard
@@ -1085,6 +1092,8 @@ def preferences(pet, show_gallery=False):
                 pet.due[key] = time.monotonic() + value*60 if value else 0
             pet.options[key] = value
             pet.settings.setValue(key, value)
+        if values["topics"]!=initial["topics"]:
+            pet.habits.topic_since = time.monotonic()
         if values["updates"]!=initial["updates"]:
             pet.update_at = 0
             if not values["updates"] and getattr(pet,"update_reply",None) is not None:

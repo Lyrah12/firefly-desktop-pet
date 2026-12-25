@@ -27,6 +27,8 @@ class Habits(QObject):
         self.last_action = ""
         self.last_at = self.started = time.monotonic()
         self.run = 0
+        self.topic_since = self.started
+        self.previous_topic = ""
         self.next_mood = self.started+80
         self.absent = 0
         self.pending = None
@@ -107,6 +109,40 @@ class Habits(QObject):
             self.feel("无聊",now,50)
         elif now-self.last_at>90:
             self.feel("安心",now,55)
+
+    def topic(self,now,hour):
+        p = self.pet
+        interval = (0,1800,3600,7200)[p.options["topics"]]
+        if (not interval or not p.options["bubbles"] or not p.options["talk_gap"]
+                or not p.options["intensity"] or p.quiet or p.busy or p.concentrating
+                or not p.isVisible() or p.dragging or p.hanging or p.peek_side or p.travel
+                or p.motion.action or p.motion.rest=="sleep" or p.sounds.voice.current is not None
+                or p.chat.reply is not None or (p.chat.window and p.chat.window.isVisible())
+                or now<p.message_until+10 or now-self.last_at<300
+                or now-max(self.topic_since,p.chat.last_active)<interval):
+            return ""
+        options = []
+        action = self.last_action
+        if p.options["learn"] and not action:
+            action = p.settings.value("recent","")
+        if action in ("pet","feed","photo","wish","stars","meteor","focus"):
+            options.append({"pet":"今天有什么让你觉得温暖的小事吗？",
+                            "feed":"如果能一起吃点心，你会选什么？",
+                            "photo":"今天有想用相机留住的瞬间吗？",
+                            "focus":"今天最想完成的那件事，进展如何？"
+                            }.get(action,"如果今晚能看见流星，你想许什么愿？"))
+        if hour<6 or hour>=22:
+            options.append("睡前想聊一件今天的好事吗？")
+        elif hour<12:
+            options.append("今天想先做哪件事？我陪你。")
+        elif hour<18:
+            options.append("下午想喝点什么，歇一会儿吗？")
+        else:
+            options.append("忙完一天，有什么想和我分享的吗？")
+        options.append("想一起计划一次小小的旅行吗？")
+        self.previous_topic = next(t for t in options if t!=self.previous_topic)
+        self.topic_since = now
+        return self.previous_topic
 
     def request(self,now):
         from PySide6.QtNetwork import QNetworkAccessManager,QNetworkRequest

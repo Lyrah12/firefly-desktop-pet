@@ -86,9 +86,30 @@ class Sounds(QObject):
         return (p.options["audio"] and not p.quiet and not p.busy and p.isVisible()
                 and not (p.options["mute_night"] and (hour>=22 or hour<7)) and "--smoke-test" not in sys.argv)
 
+    def watch_devices(self):
+        if not hasattr(self,"devices"):
+            from PySide6.QtMultimedia import QMediaDevices
+            self.devices = QMediaDevices(self)
+            self.devices.audioOutputsChanged.connect(self.refresh_devices)
+
+    def refresh_devices(self):
+        device = self.devices.defaultAudioOutput()
+        if device.isNull():
+            self.voice.stop("未检测到音频输出设备。")
+            for effect in self.effects.values():
+                effect.stop()
+            self.active = 0
+            return
+        if self.voice.player:
+            self.voice.output.setDevice(device)
+        for effect in self.effects.values():
+            effect.setAudioDevice(device)
+        self.sync()
+
     def effect(self,key,path):
         if key not in self.effects:
             from PySide6.QtMultimedia import QSoundEffect
+            self.watch_devices()
             obj=QSoundEffect(self)
             obj.setSource(QUrl.fromLocalFile(str(path)))
             self.effects[key]=obj

@@ -21,11 +21,54 @@ def working_set():
     return "-"
 
 
+def simulate_day(p,app):
+    """Advance housekeeping by one logical second per step, sampling renders every minute."""
+    from datetime import date,datetime,timedelta
+    from unittest.mock import patch
+    import bond,firefly_pet,habits
+    base = datetime.now()
+    start = time.monotonic()
+    cpu = time.process_time()
+    class Day(date):
+        @classmethod
+        def today(cls):
+            return (base+timedelta(seconds=step)).date()
+    class Clock:
+        monotonic = staticmethod(lambda:start+step)
+        time = staticmethod(lambda:base.timestamp()+step)
+        localtime = staticmethod(lambda:time.localtime(base.timestamp()+step))
+    p.options.update(topics=1,water=30)
+    p.due["water"]=start+1800
+    p.timer.stop()
+    with (patch.object(bond,"date",Day),patch.object(firefly_pet,"date",Day),
+          patch.object(firefly_pet,"time",Clock),patch.object(habits,"time",Clock)):
+        for step in range(1,86401):
+            if step%3600==1:
+                p.toggle_focus()
+            if step%300==0:
+                p.interact("wave")
+            p.housekeeping()
+            p.tick()
+            if step%60==0:
+                app.processEvents()
+                p.timer.stop()
+                assert not p.grab().isNull()
+                assert len(p.scaled)<=18 and len(p.outlines)<=18
+            if step%14400==0:
+                print(f"simulated {step//3600} h, CPU {time.process_time()-cpu:.1f}s, working set {working_set()} MiB",flush=True)
+        assert p.bond.day==base.date()+timedelta(days=1)
+        assert p.bond.total_focus==24*p.options["focus"]
+        assert p.bond.seconds>=86399
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--cycles",type=int,default=25)
     parser.add_argument("--hours",type=float,default=0)
+    parser.add_argument("--simulate-day",action="store_true",help="Accelerate the clock for an isolated day of checks")
     args=parser.parse_args()
+    if args.simulate_day and args.hours:
+        parser.error("Use separate runs for accelerated and real-time checks.")
     sys.argv.append("--smoke-test")
     app=QApplication([])
     app.setQuitOnLastWindowClosed(False)
@@ -42,6 +85,10 @@ def main():
             dialogs=len(p.findChildren(QDialog))
             print(f"{i} cycles, {dialogs} dialogs, working set {working_set()} MiB",flush=True)
             assert dialogs==0
+    if args.simulate_day:
+        simulate_day(p,app)
+        p.close()
+        return
     start=time.monotonic()
     until=start+args.hours*3600
     p.poll.start(1000)
