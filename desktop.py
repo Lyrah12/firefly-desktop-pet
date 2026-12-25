@@ -61,6 +61,22 @@ def find_ledge(point):
     return None
 
 
+def nearby_ledge(pet, area):
+    if sys.platform!="win32" or not area.contains(pet.geometry()):
+        return None
+    handle = user.GetForegroundWindow()
+    bounds = native_rect(handle) if handle else None
+    rect = logical(bounds) if bounds else None
+    if not rect or rect.width()<pet.pet_size or rect.height()<80:
+        return None
+    margin = pet.pet_size//2
+    x = max(rect.left()+margin,min(pet.geometry().center().x(),rect.right()-margin))
+    target = QRect(x-pet.width()//2,rect.top()-pet.height()+20+round(pet.pet_size*.16),
+                   pet.width(),pet.height())
+    if area.contains(target) and (target.topLeft()-pet.pos()).manhattanLength()<=pet.options["radius"]:
+        return handle,(x-rect.left())/rect.width()
+
+
 def follow(pet):
     pet.side_peek = False
     handle, fraction = pet.ledge
@@ -96,7 +112,17 @@ def follow(pet):
         pet.side_peek = True
         if not pet.motion.action:
             pet.pose = "peek"
-    pet.move(left, min(top, area.bottom()+1-pet.height()))
+    target = QPoint(left, min(top, area.bottom()+1-pet.height()))
+    if getattr(pet,"auto_ledge",None)==pet.ledge:
+        from workspace import area as activity_area
+        if screen!=pet.screen() or not activity_area(pet).contains(QRect(target,pet.size())):
+            pet.ledge = pet.auto_ledge = None
+            return
+    delta = target-pet.pos()
+    if (not pet.options["reduce_motion"] and screen==pet.screen()
+            and delta.manhattanLength()>3 and abs(delta.x())+abs(delta.y())<pet.width()*2):
+        target = pet.pos()+delta*.44
+    pet.move(target)
 
 def foreground_contains(point):
     if sys.platform!="win32":

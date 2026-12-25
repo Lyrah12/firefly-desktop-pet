@@ -67,7 +67,9 @@ def journal(pet, form, heading, note, sidebar):
     form.addRow("好感度", intimacy)
     info = note(form, "")
     heading(form, "今日专注")
+    daily = note(form,"")
     stats = QLabel()
+    stats.setWordWrap(True)
     form.addRow(stats)
     controls = QHBoxLayout()
     controls.setSpacing(8)
@@ -157,6 +159,8 @@ def journal(pet, form, heading, note, sidebar):
         records[b.day] = b.log
         days = (b.day-date.fromisoformat(b.first)).days+1
         today = sum(b.log["actions"].values())
+        daily.setText(f"今日小目标    陪伴 {min(stamp[4],15)}/15 分钟    ·    互动 {min(today,3)}/3 次"
+                      + ("    ✓ 已完成" if stamp[4]>=15 and today>=3 else ""))
         for tile,(caption,value) in zip(tiles,[("相遇",f"第 {days} 天"),("累计陪伴",f"{minutes//60} 小时 {minutes%60} 分钟"),
                                                ("今日陪伴",f"{stamp[4]} 分钟"),("今日互动",f"{today} 次")]):
             tile.setText(f"{caption}<br><b>{value}</b>")
@@ -172,7 +176,20 @@ def journal(pet, form, heading, note, sidebar):
         day_summary()
         entries = [records[b.day-timedelta(days=i)] for i in range(b.day.weekday()+1) if b.day-timedelta(days=i) in records]
         week.setText(f"本周   ·   陪伴 {int(sum(e['seconds'] for e in entries)//60)} 分钟   ·   互动 {sum(sum(e['actions'].values()) for e in entries)} 次   ·   专注 {sum(e['minutes'] for e in entries)} 分钟")
+        monday = b.day-timedelta(days=b.day.weekday())
+        prior = [records[monday-timedelta(days=i)] for i in range(1,8) if monday-timedelta(days=i) in records]
+        if prior:
+            hits = sum(e["seconds"]>=900 and sum(e["actions"].values())>=3 for e in prior)
+            week.setText(week.text()+f"\n上周   ·   陪伴 {int(sum(e['seconds'] for e in prior)//60)} 分钟   ·   互动 {sum(sum(e['actions'].values()) for e in prior)} 次   ·   专注 {sum(e['minutes'] for e in prior)} 分钟   ·   达标 {hits} 天")
         lines = [f"{b.first}    初次相遇"]
+        for day,entry in records.items():
+            if day.isoformat()!=b.first and any(entry.values()):
+                stamp = day.isoformat()[5:]
+                label = {"01-01":"一起迎接新年","12-25":"一起过圣诞节","12-31":"一起跨年"}.get(stamp)
+                if stamp==b.first[5:]:
+                    label = "相遇周年"
+                if label:
+                    lines.append(f"{day}    {label}")
         for n in (7,30,100,365):
             if days>=n:
                 lines.append(f"{date.fromisoformat(b.first)+timedelta(days=n-1)}    相遇第 {n} 天")

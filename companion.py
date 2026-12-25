@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout
                                QMessageBox, QSpinBox)
 
 WINDOWS = sys.platform == "win32"
-DEFAULTS = {"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
+DEFAULTS = {"updates":False,"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}","talk_gap":100,
             "area_left":0,"area_right":100,"area_top":0,"area_bottom":100,"limit_area":False,
             "avoid":False,"per_display":True,"battery_saver":True,"audio":False,"volume":25,
             "ambient_volume":15,"mute_night":True,"ambience":0,"custom_color":"#216b60",
@@ -30,7 +30,7 @@ DEFAULTS = {"hang_style":0,"learn":True,"weather":False,"coords":"","lines":"{}"
             "action_key":"", "feed_key":"", "busy_mode":True, "context": True, "particles": 80, "trail": True, "affection": True, "sleep_fx": True,
             "burst": True, "night": True, "edge_motion": True, "soft_fullscreen": True,
             "precise": True, "recovery": True, "follow": True, "snap": True, "routine": True, "fullscreen": False,
-            "windows": False, "wander": False, "holidays": False, "nickname": "", "birthday": "",
+            "auto_perch":False, "windows": False, "wander": False, "holidays": False, "nickname": "", "birthday": "",
             "interval": 50, "radius": 420, "fps": 30, "effects": 3, "intensity": 1,
             "water": 0, "break": 0, "focus": 25, "theme": 0, "opacity": 100,
             "bubbles": True, "bubble_alpha": 96, "font_px": 15, "ambient": True,
@@ -412,6 +412,9 @@ def preferences(pet, show_gallery=False):
     form = card(stack,"桌面行为")
     switch(form,"snap","拖到底部自动坐下")
     switch(form,"windows","拖到窗口上沿时跟随窗口")
+    switch(form,"auto_perch","空闲时在附近的前台窗口上沿休息")
+    boxes["auto_perch"].setEnabled(boxes["windows"].isChecked())
+    boxes["windows"].toggled.connect(boxes["auto_perch"].setEnabled)
     switch(form,"wander","允许随机移动、追萤火虫和探头")
     switch(form,"edge_motion","边缘吸附、探头互动和顶部悬挂")
     hanging=combo(form,"hang_style","顶部悬挂样式",["双手抓环","腰绳悬挂"])
@@ -675,11 +678,26 @@ def preferences(pet, show_gallery=False):
         slider_row(form,k,label,lo,hi,pet.options[k],"%")
         boxes[k].setEnabled(boxes["limit_area"].isChecked())
         boxes["limit_area"].toggled.connect(boxes[k].setEnabled)
-    note_row(form,"按工作区从左至右、从上至下的百分比计算。区域过小时按桌宠窗口大小扩展。手动拖动不受限。")
+    from workspace import AreaEditor
+    editor = AreaEditor(boxes,pet.screen().availableGeometry())
+    editor.setEnabled(boxes["limit_area"].isChecked())
+    boxes["limit_area"].toggled.connect(editor.setEnabled)
+    form.addRow(editor)
+    note_row(form,"在上图拖出矩形，或用滑块微调。按工作区从左至右、从上至下的百分比计算。区域过小时按桌宠窗口大小扩展。手动拖动不受限。")
     switch(form,"battery_saver","使用电池供电时自动节能")
     form = section("使用指南")
+    import releases
+    switch(form,"updates","每天检查 GitHub 正式版本")
+    latest = getattr(pet,"latest_version","")
+    release_button = QPushButton(f"新版本 {latest} · GitHub" if latest else "前往 GitHub 发布页")
+    release_button.clicked.connect(releases.open_releases)
+    form.addRow(release_button)
+    note_row(form,"开启后每日最多请求一次 GitHub API，仅提示新版本。GitHub 会收到 IP 地址等常规连接信息。")
     from soundscape import media_dir
     sound_path=note_row(form,"本地音效目录（可选）\n"+str(media_dir()))
+    from PySide6.QtWidgets import QSizePolicy
+    sound_path.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+    sound_path.setToolTip(str(media_dir()))
     sound_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     for title_text,description in [
         ("摸头与戳脸","单击头部摸头，站立时点脸颊。连续戳三次后，再摸摸头试试。"),
@@ -687,7 +705,7 @@ def preferences(pet, show_gallery=False):
         ("拖动与吸附","按住角色拖向左右边缘可探头，顶部中央可悬挂，底部可坐下。"),
         ("找回流萤","单击托盘图标恢复显示并关闭鼠标穿透。右键 → 位置与显示，可回到主屏幕。"),
         ("保存与备份","收藏、专注和桌面播放即时生效。其他设置需要保存。更多菜单可单独导入偏好或恢复陪伴档案。"),
-        ("流萤桌宠  ·  1.6.2","修复好奇、闹别扭和腰绳悬挂时眉毛重复的问题。联网天气默认关闭。非官方同人作品。")]:
+        ("流萤桌宠  ·  1.7.0","拖动后松手试试惯性，或在声音与桌面框选活动范围。联网天气默认关闭。非官方同人作品。")]:
         heading(form,title_text)
         note_row(form,description)
     from home import dashboard
@@ -905,6 +923,11 @@ def preferences(pet, show_gallery=False):
         except (ValueError,TypeError,KeyError):
             QMessageBox.warning(dialog,"请检查设置","活动区域的左、上边界须小于右、下边界。天气坐标请填写有效的纬度和经度。")
             return
+        if values["updates"] and not initial["updates"]:
+            if QMessageBox.question(dialog,"开启版本检查？","每天最多连接一次 GitHub 检查新版本。确定启用吗？",
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
+                return
         if values["weather"] and (not initial["weather"] or initial["coords"]!=values["coords"]):
             if QMessageBox.question(dialog,"开启天气提示？","每小时向 Open-Meteo 发送一次保留一位小数的坐标。确定启用吗？",
                                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1030,6 +1053,12 @@ def preferences(pet, show_gallery=False):
                 pet.due[key] = time.monotonic() + value*60 if value else 0
             pet.options[key] = value
             pet.settings.setValue(key, value)
+        if values["updates"]!=initial["updates"]:
+            pet.update_at = 0
+            if not values["updates"] and getattr(pet,"update_reply",None) is not None:
+                pet.update_reply.abort()
+        if not values["windows"] or (not values["auto_perch"] and pet.auto_ledge==pet.ledge):
+            pet.ledge = pet.auto_ledge = None
         if values["hang_style"]!=initial["hang_style"]:
             pet.set_hang_style(values["hang_style"])
         if not pet.options["edge_motion"] and pet.hanging:

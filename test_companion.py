@@ -44,6 +44,136 @@ class CompanionTests(unittest.TestCase):
         self.pet.deleteLater()
         self.app.processEvents()
 
+    def test_carry_velocity_and_hold(self):
+        from rhythm import Carry
+        c = Carry()
+        c.begin(10)
+        self.assertTrue(c.move(QPoint(140,-70),10.04))
+        self.assertFalse(c.move(QPoint(140,-70),10.08))
+        drift = c.release(10.09,0,200)
+        self.assertGreater(drift.x(),0)
+        self.assertLess(drift.y(),0)
+        self.assertLessEqual(drift.x(),96)
+        self.assertIsNone(c.release(11,0,200))
+        self.assertLess(c.impact,.3)
+        c.release(11,500,200)
+        self.assertGreater(c.impact,.66)
+        self.assertEqual(c.held(14),"好奇")
+        self.assertIsNone(c.held(15))
+        self.assertEqual(c.held(22),"闹别扭")
+
+    def test_coast_priority(self):
+        p = self.pet
+        area = p.screen().availableGeometry()
+        for reduced,top in ((False,False),(True,False),(False,True)):
+            p.options["reduce_motion"] = reduced
+            p.interact("drag")
+            p.move(area.center()-p.rect().center())
+            p.carry.velocity.setX(1500)
+            p.carry.sampled = time.monotonic()
+            p.finish_drag(QPoint(area.center().x(),area.top()) if top else area.center())
+            self.assertEqual(p.hanging,top)
+            self.assertEqual(bool(p.carry.coast),not (reduced or top))
+            if p.carry.coast:
+                start,a,b = p.carry.coast
+                p.carry.coast = start-1,a,b
+                p.tick()
+                self.assertEqual(p.pos(),b)
+                self.assertGreater(b.x(),a.x())
+
+    def test_area_editor(self):
+        from workspace import AreaEditor
+        fields = {k:QSlider() for k in AreaEditor.keys}
+        for f in fields.values():
+            f.setRange(0,100)
+        w = AreaEditor(fields,QRect(-1600,0,1600,900))
+        w.resize(350,148)
+        r = w.bounds()
+        QTest.mousePress(w,Qt.MouseButton.LeftButton,pos=r.bottomRight().toPoint())
+        QTest.mouseRelease(w,Qt.MouseButton.LeftButton,pos=r.center().toPoint())
+        self.assertEqual([f.value() for f in fields.values()],[50,50,100,100])
+        self.assertFalse(w.grab().isNull())
+
+    def test_version_backup(self):
+        import archive,json,releases
+        from pathlib import Path
+        p = self.pet
+        self.assertTrue(releases.newer("v1.10.0"))
+        for tag in ("1.7.0","1.6.5","1.8.0-rc",None):
+            self.assertFalse(releases.newer(tag))
+        p.bond.seconds = 900
+        p.bond.save()
+        folder = Path(p.profile.path())
+        self.assertTrue(releases.backup(p,folder))
+        releases.backup(p,folder)
+        files = list((folder/"backups").glob("*.json"))
+        self.assertEqual(len(files),1)
+        data = json.loads(files[0].read_bytes())
+        archive.validate(data["journal"],{a for a,_,_ in p.bond.achievements()})
+        self.assertEqual(data["journal"]["together"],900)
+        self.assertFalse(data["options"]["updates"])
+
+    def test_release_notifications_offline(self):
+        from unittest.mock import Mock
+        from PySide6.QtNetwork import QNetworkReply
+        import releases
+        p = self.pet
+        p.update_manager = Mock()
+        releases.check(p)
+        p.update_manager.get.assert_not_called()
+        p.options["updates"] = True
+        p.quiet = True
+        reply = p.update_manager.get.return_value
+        reply.error.return_value = QNetworkReply.NetworkError.NoError
+        reply.readAll.return_value = b'{"tag_name":"v1.8.0"}'
+        releases.check(p)
+        reply.finished.connect.call_args.args[0]()
+        self.assertEqual(p.latest_version,"v1.8.0")
+        self.assertIsNone(p.update_reply)
+        releases.check(p)
+        p.update_manager.get.assert_called_once()
+
+    def test_scaled_second_monitor(self):
+        from unittest.mock import Mock
+        screen = Mock()
+        screen.geometry.return_value = QRect(-2400,0,1600,900)
+        screen.devicePixelRatio.return_value = 1.5
+        with patch.object(QApplication,"screens",return_value=[screen,self.pet.screen()]):
+            self.assertEqual(desktop.logical(QRect(-2100,150,900,450)),QRect(-2200,100,600,300))
+
+    @unittest.skipUnless(sys.platform=="win32","Windows window geometry")
+    def test_optional_perch_and_lag(self):
+        p = self.pet
+        area = p.screen().availableGeometry()
+        p.move(area.center()-p.rect().center())
+        p.move(p.x(),area.top()+20)
+        y = p.geometry().bottom()+20
+        rect = QRect(p.x(),y,p.width()+50,100)
+        with patch.object(desktop,"native_rect",return_value=rect), patch.object(desktop,"logical",side_effect=lambda r:r), patch.object(desktop.user,"GetForegroundWindow",return_value=123):
+            p.ledge = desktop.nearby_ledge(p,area)
+            self.assertIsNotNone(p.ledge)
+            start = p.y()
+            desktop.follow(p)
+            self.assertGreater(p.y(),start)
+            p.options["reduce_motion"] = True
+            desktop.follow(p)
+            self.assertEqual(p.y(),y-p.height()+20+round(p.pet_size*.16))
+
+    def test_expression_and_stage(self):
+        p = self.pet
+        now = time.monotonic()
+        p.message,p.message_until = "你好呀",now+2
+        for mood in ("困倦","好奇","无聊","闹别扭","满足"):
+            p.bond.feeling,p.bond.mood_since,p.bond.until = mood,now-1,now+4
+            for pose in ("stand","perch","kick_r"):
+                p.pose = pose
+                self.assertFalse(p.grab().isNull())
+        for score,action,follow in ((20,"wink","wave"),(80,"stars","wish")):
+            p.settings.setValue("interactions",score)
+            p.secret_gesture()
+            self.assertEqual(p.motion.action,action)
+            self.assertEqual(p.motion.queue,[follow])
+
     def test_focus_lifecycle(self):
         p = self.pet
         p.toggle_focus()
@@ -163,6 +293,7 @@ class CompanionTests(unittest.TestCase):
         import suspension
         p=self.pet
         p.lids=0
+        p.options["reduce_motion"]=True
         now=time.monotonic()
         p.bond.mood_since,p.bond.until=now-1,now+5
         for mood in ("好奇","闹别扭"):
@@ -173,7 +304,7 @@ class CompanionTests(unittest.TestCase):
                 painter=QPainter(result)
                 p.expression(painter,QRectF(result.rect()),now,pose,0,None)
                 painter.end()
-                # These moods must leave the painted face intact when eyes are open.
+                # Reduced motion retains the original painted face with open eyes.
                 self.assertEqual(result.toImage(),sprite.toImage(),(pose,mood))
         # Draw only the waist accessories and check both brow areas in sprite space.
         blank=QPixmap(340,505)
@@ -737,6 +868,8 @@ from PySide6.QtWidgets import QApplication, QComboBox, QSlider, QLabel
 from PySide6.QtCore import QTimer
 app=QApplication([])
 label=QLabel('Firefly window test')
+from PySide6.QtCore import Qt
+label.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
 label.resize(340,120)
 label.move(120,360)
 label.show()

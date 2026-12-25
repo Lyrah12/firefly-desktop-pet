@@ -4,6 +4,15 @@
 
 ![流萤挥手、拍照、转身和进食的动作预览](docs/screenshots/gestures-preview.png)
 
+## 1.7.0 拖拽与陪伴
+
+- **拖动和松手**。快速甩动会触发惊讶台词。提起约 4 秒会好奇，12 秒会闹别扭。速度和脚下到工作区底部的距离共同决定落地动作。想精确摆放时，停稳再松手。贴边、顶部悬挂和窗口吸附优先。
+- **桌面互动**。在「日常」开启「拖到窗口上沿时跟随窗口」，可再开启空闲时主动寻找附近前台窗口的上沿。仅考虑能容纳桌宠、位于活动范围和移动半径内的普通窗口。「声音与桌面」启用活动范围后，在缩略图上拖出矩形，再用滑块微调。
+- **表情**。站立和部分坐姿支持眉眼、脸红及对话口型。开启「减少动态效果」可关闭拖动惯性、跟随缓冲和新增的动态表情。
+- **陪伴档案**。每日小目标为陪伴 15 分钟、互动 3 次。日历显示本周累计与上周报告，回忆里会列出有陪伴记录的节日和相遇周年。好感度达到 20 点、80 点后，右键「陪她玩」分别提供眨眼暗号、互赠星光组合动作。
+- **版本检查**。默认关闭。在「使用指南」开启并确认后，每 24 小时最多向 GitHub API 查询一次[正式版本](https://github.com/Lyrah12/firefly-desktop-pet/releases)，只提示，不自动下载安装。GitHub 会收到 IP 地址等常规连接信息。离线仍可使用桌宠。
+- **升级备份**。已有陪伴存档的用户首次启动新版时，程序将设置与陪伴档案写入 `%LOCALAPPDATA%\流萤桌宠\backups`。备份为明文 JSON，可能含称呼、生日、天气坐标及自定义台词，请妥善保管。通过「陪伴设置 → 更多 → 恢复完整备份」导入，不含登录启动、窗口位置或进行中的专注。
+
 ## 1.6.2 顶部悬挂
 
 把流萤拖到屏幕顶部中央松手。默认是左侧的「双手抓环」，右侧的「腰绳悬挂」会露出无奈的表情，随着绳子轻轻摆动。单击即可落地，也可以直接拖走。
@@ -42,9 +51,9 @@
 
 ## 第一次启动
 
-**已有单文件版 `Firefly.exe` 或 `Firefly-1.6.2.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
+**已有单文件版 `Firefly.exe` 或 `Firefly-1.7.0.exe`** 的用户直接双击即可，无需安装 Python。源码版已经加入单实例保护。使用旧版 EXE 的用户请先从托盘退出旧版，再启动新版源码。单文件版未做代码签名，请只运行来源可信的文件。
 
-**从 GitHub 下载的源码不包含 EXE**。按下面三步运行，安装依赖需要联网，天气查询可选。
+**从 GitHub 下载的源码不包含 EXE**。按下面三步运行，安装依赖需要联网，天气查询和版本检查可选。
 
 1. 安装 [Python 3.10 或更高版本](https://www.python.org/downloads/windows/)（Windows 64 位），安装时勾选 **Add Python to PATH**。本项目在 Windows 11 x64、Python 3.14 下测试。
 2. [下载源码 ZIP](https://github.com/Lyrah12/firefly-desktop-pet/archive/refs/heads/main.zip) 并解压。打开能看到 `start.cmd` 和 `requirements.txt` 的文件夹，在资源管理器地址栏输入 `powershell` 并回车。
@@ -149,12 +158,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m unittest -v test_companion
 ```
 
-如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.6.2.exe`。
+如需生成可单独复制的 Windows 程序，先退出正在运行的旧版 EXE，再执行以下命令。输出为 `dist\Firefly.exe`，重新打包会覆盖同名文件。使用 `package_app.py --versioned` 可另存为 `dist\Firefly-1.7.0.exe`。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3
 .\.venv\Scripts\python.exe package_app.py
 ```
+
+安装版使用 Inno Setup 6.7.4 编译。运行 `package_app.py --iscc "编译器所在目录\ISCC.exe"` 可同时生成版本化单文件和 `dist\Firefly-1.7.0-Setup.exe`。安装程序默认仅安装到当前用户目录，并添加开始菜单快捷方式。升级前请从托盘退出旧版。
 
 持续测试可执行 `.\.venv\Scripts\python.exe stress_companion.py --cycles 100 --hours 2`。默认离屏运行，使用独立测试档案，输出界面残留数量、进程工作集和图像缓存数量。
 

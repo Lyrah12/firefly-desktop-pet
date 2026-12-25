@@ -1,9 +1,9 @@
 """Remember positions per display and keep autonomous movement in the chosen region."""
 import time
 import json
-from PySide6.QtCore import QPoint,QRect,QObject,QTimer
-from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QPoint,QRect,QObject,QTimer,QRectF,QPointF,Qt
+from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtGui import QCursor, QColor, QPainter, QPen
 from motion import smooth,Motion
 import desktop
 
@@ -148,4 +148,66 @@ class Workspace(QObject):
         p.move(a+(b-a)*smooth(u))
         if u>=1:
             self.dodge=None
+
+
+
+
+class AreaEditor(QWidget):
+    keys = ("area_left","area_top","area_right","area_bottom")
+
+    def __init__(self, fields, geometry):
+        super().__init__()
+        self.fields = [fields[k] for k in self.keys]
+        self.ratio = geometry.width()/geometry.height()
+        self.origin = None
+        self.setFixedHeight(148)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.setAccessibleName("拖动框选活动范围")
+        for field in self.fields:
+            field.valueChanged.connect(self.update_preview)
+
+    def update_preview(self, value):
+        self.update()
+
+    def bounds(self):
+        w = min(self.width()-12,136*self.ratio)
+        h = w/self.ratio
+        return QRectF((self.width()-w)/2,(148-h)/2,w,h)
+
+    def paintEvent(self,event):
+        p = QPainter(self)
+        r = self.bounds()
+        p.fillRect(r,QColor("#203944"))
+        p.setOpacity(1 if self.isEnabled() else .45)
+        p.setPen(QPen(QColor("#46606a"),1))
+        for i in range(1,4):
+            p.drawLine(r.topLeft()+QPointF(r.width()*i/4,0),r.bottomLeft()+QPointF(r.width()*i/4,0))
+            p.drawLine(r.topLeft()+QPointF(0,r.height()*i/4),r.topRight()+QPointF(0,r.height()*i/4))
+        l,t,a,b = (field.value()/100 for field in self.fields)
+        p.setPen(QPen(QColor("#8bf3dc" if l<a and t<b else "#ff9189"),2))
+        p.setBrush(QColor(64,204,175,85))
+        p.drawRect(QRectF(r.x()+l*r.width(),r.y()+t*r.height(),(a-l)*r.width(),(b-t)*r.height()).normalized())
+        p.end()
+
+    def percent(self,point):
+        r = self.bounds()
+        return [max(0,min(100,round(100*v))) for v in
+                ((point.x()-r.x())/r.width(),(point.y()-r.y())/r.height())]
+
+    def mousePressEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton and self.bounds().adjusted(-.5,-.5,.5,.5).contains(event.position()):
+            self.origin = self.percent(event.position())
+
+    def mouseMoveEvent(self,event):
+        if self.origin is None:
+            return
+        x,y = self.percent(event.position())
+        a,b = self.origin
+        if x!=a and y!=b:
+            for field,value in zip(self.fields,(min(x,a),min(y,b),max(x,a),max(y,b))):
+                field.setValue(value)
+
+    def mouseReleaseEvent(self,event):
+        self.mouseMoveEvent(event)
+        self.origin = None
 

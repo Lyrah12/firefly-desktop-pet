@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import struct
+from releases import VERSION
 import subprocess
 import sys
 
@@ -33,8 +34,11 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--versioned",action="store_true",help="Keep the existing Firefly.exe alongside the new build")
+    parser.add_argument("--iscc",type=Path,help="Also build a Windows installer using this Inno Setup compiler")
     args = parser.parse_args()
-    name = "Firefly-1.6.2" if args.versioned else "Firefly"
+    if args.iscc:
+        args.versioned = True
+    name = f"Firefly-{VERSION}" if args.versioned else "Firefly"
     os.chdir(Path(__file__).resolve().parent)
     os.environ["PYINSTALLER_CONFIG_DIR"] = str(Path("build/cache").resolve())
     icon = Path("assets/Firefly.ico").resolve()
@@ -49,3 +53,5 @@ if __name__ == "__main__":
     for key in ATLAS:
         command.extend(["--add-data", f"{ROOT/key}.png:assets/concepts"])
     subprocess.run(command+["firefly_pet.py"], check=True)
+    if args.iscc:
+        subprocess.run([str(args.iscc.resolve()),f"/DVersion={VERSION}","installer.iss"],check=True)
